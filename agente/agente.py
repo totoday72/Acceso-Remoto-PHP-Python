@@ -27,9 +27,14 @@ from urllib.parse import urlparse
 
 import requests
 
+import escritorio
 import permisos
 
-CARPETA = Path(os.environ["LOCALAPPDATA"]) / "AccesoRemoto"
+# servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
+COMO_SERVICIO = sys.argv[1:2] == ["servicio"]
+CARPETA = Path(__file__).resolve().parent / "datos" if COMO_SERVICIO else Path(os.environ["LOCALAPPDATA"]) / "AccesoRemoto"
+CARPETA_SERVICIO = Path(os.environ["ProgramFiles"]) / "AccesoRemoto"
+CODIGO_CERRADO = 10      # le dice a servicio.py que el usuario cerró el agente a propósito
 CONFIG = CARPETA / "config.json"
 CLAVE_INICIO = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NOMBRE_INICIO = "AccesoRemoto"
@@ -125,19 +130,26 @@ def configurar():
 
 
 def activar_inicio():
+    if (CARPETA_SERVICIO / "servicio.py").exists():
+        print("\nOjo: este equipo usa el servicio. Abre instalar-servicio.bat para que tome estos cambios.")
+        return
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE_INICIO) as clave:
         orden = f'"{Path(sys.executable).with_name("pythonw.exe")}" "{Path(__file__).resolve()}"'
         winreg.SetValueEx(clave, NOMBRE_INICIO, 0, winreg.REG_SZ, orden)
 
 
-def quitar():
+def desactivar_inicio():
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLAVE_INICIO, 0, winreg.KEY_SET_VALUE) as clave:
             winreg.DeleteValue(clave, NOMBRE_INICIO)
     except FileNotFoundError:
         pass
+
+
+def quitar():
+    desactivar_inicio()
     CONFIG.unlink(missing_ok=True)
     print("Configuración borrada. Quita también el equipo en el portal y cierra el icono junto al reloj.")
 
@@ -163,12 +175,15 @@ class Pantalla:
         return self._mss
 
     def monitores(self):
+        escritorio.seguir()
         self._mss = None  # se vuelve a abrir para notar si se conectó o quitó un monitor
         return self._abrir().monitors[1:]
 
     def capturar(self):
         """Devuelve los píxeles BGRA del monitor elegido, o None si Windows no deja capturar."""
         import numpy as np
+        if escritorio.seguir():
+            self._mss = None  # lo abierto pertenece al escritorio anterior
         try:
             lista = self._abrir().monitors[1:]
             self.area = lista[min(self.monitor, len(lista) - 1)]
@@ -457,6 +472,7 @@ class Agente:
         self.fallos_pin = []
         self.icono = None
         self.bucle = None
+        self.cerrado_a_mano = False
 
     def pin_bloqueado(self):
         limite = time.monotonic() - BLOQUEO_PIN
@@ -542,15 +558,19 @@ class Agente:
     def mostrar(self, texto, avisar=False):
         if not self.icono:
             return
-        self.icono.icon = dibujar_icono(bool(self.activa))
-        self.icono.title = f"Acceso remoto: {texto}"
-        if avisar:
-            self.icono.notify(texto, "Acceso remoto")
+        try:
+            self.icono.icon = dibujar_icono(bool(self.activa))
+            self.icono.title = f"Acceso remoto: {texto}"
+            if avisar:
+                self.icono.notify(texto, "Acceso remoto")
+        except OSError as error:
+            log.debug("sin icono: %s", error)  # no hay barra de tareas; el control no depende de ella
 
     def ejecutar(self):
         import pystray
 
         def salir():
+            self.cerrado_a_mano = True
             self.bucle.call_soon_threadsafe(self.fin.set)
 
         def cortar():
@@ -558,7 +578,7 @@ class Agente:
 
         self.icono = pystray.Icon("AccesoRemoto", dibujar_icono(False), "Acceso remoto", pystray.Menu(
             pystray.MenuItem("Desconectar ahora", cortar, enabled=lambda _: bool(self.activa)),
-            pystray.MenuItem("Salir", salir)))
+            pystray.MenuItem("Cerrar hasta reiniciar" if COMO_SERVICIO else "Salir", salir)))
 
         def trabajo():
             try:
@@ -569,8 +589,12 @@ class Agente:
                 self.icono.stop()
 
         def preparado(icono):
-            icono.visible = True
             threading.Thread(target=trabajo, daemon=True).start()
+            while not icono.visible:
+                try:
+                    icono.visible = True
+                except OSError:
+                    time.sleep(5)  # en la pantalla de inicio de sesión todavía no hay barra de tareas
 
         self.icono.run(preparado)
 
@@ -615,12 +639,16 @@ def ser_el_unico(reemplazar):
             kernel32.CloseHandle(puesto)
         if not reemplazar:
             return False
-        evento = kernel32.CreateEventW(None, False, False, EVENTO_CIERRE)
-        if evento:
-            kernel32.SetEvent(evento)
-            kernel32.CloseHandle(evento)
+        pedir_cierre()
         time.sleep(0.5)
     return False
+
+
+def pedir_cierre():
+    evento = kernel32.CreateEventW(None, False, False, EVENTO_CIERRE)
+    if evento:
+        kernel32.SetEvent(evento)
+        kernel32.CloseHandle(evento)
 
 
 def main():
@@ -629,9 +657,12 @@ def main():
         return configurar()
     if orden == "quitar":
         return quitar()
+    escritorio.activo = COMO_SERVICIO
+    if COMO_SERVICIO and not ser_el_unico(True):
+        sys.exit("hay otro agente abierto")
     if not CONFIG.exists():
         return mostrar_error("Este usuario de Windows todavía no tiene el agente configurado. Abre instalar.bat.")
-    if not ser_el_unico(orden == "reemplazar"):
+    if not COMO_SERVICIO and not ser_el_unico(orden == "reemplazar"):
         return mostrar_error("El agente ya está abierto. Busca su icono junto al reloj; puede estar dentro de la flecha ^.")
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -640,7 +671,10 @@ def main():
     logging.getLogger("aioice").setLevel(logging.WARNING)
     ajustar_calidad()
     log.info("agente abierto (%s)", "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
-    Agente(json.loads(CONFIG.read_text(encoding="utf-8"))).ejecutar()
+    agente = Agente(json.loads(CONFIG.read_text(encoding="utf-8")))
+    agente.ejecutar()
+    if COMO_SERVICIO:
+        sys.exit(CODIGO_CERRADO if agente.cerrado_a_mano else 0)
 
 
 if __name__ == "__main__":

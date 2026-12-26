@@ -39,6 +39,19 @@ Una vez instalado ya no necesitas `instalar.bat`:
   ventanas de administrador, como el Administrador de tareas. Si el agente ya estaba abierto, lo reemplaza.
   Hay que abrirlo estando delante de ese equipo, porque Windows pide confirmación. Al reiniciar vuelve al modo normal.
 
+### Usar también la pantalla de inicio de sesión
+
+Abre `instalar-servicio.bat` y acepta el permiso de administrador. Necesita el agente ya configurado con
+`instalar.bat`. El agente pasa a ser un servicio que arranca con Windows, antes de iniciar sesión, y también
+controla los avisos de administrador. Desde entonces no hace falta ningún otro `.bat`.
+
+- Tras cambiar el PIN o el código con `instalar.bat`, o al actualizar los archivos, abre otra vez `instalar-servicio.bat`.
+- Al cerrar sesión en Windows la conexión se corta. Vuelve a conectarte pasados unos 10 segundos.
+- Si elegiste pedir permiso en la pantalla, alguien tendrá que aceptarlo, también tras reiniciar.
+- Para volver al agente normal, abre `quitar-servicio.bat`.
+
+Con el servicio, el agente tiene permisos totales sobre ese equipo. Usa un PIN largo.
+
 ## 3. Conectarte
 
 Entra al portal desde Chrome o Edge, pulsa **Conectar** y escribe el PIN del equipo. Tarda unos segundos,
@@ -49,9 +62,9 @@ Para salir, mantén pulsada la tecla Esc.
 
 ## Qué no puede hacer
 
-- **Pantalla bloqueada o de inicio de sesión:** no se ve ni se controla. Tras reiniciar, alguien tiene que
+- **Pantalla bloqueada o de inicio de sesión:** sin el servicio, no se ve ni se controla. Tras reiniciar, alguien tiene que
   iniciar sesión en ese equipo.
-- **Avisos de administrador (UAC):** no se controlan.
+- **Avisos de administrador (UAC):** sin el servicio, no se controlan.
 - **Programas abiertos como administrador:** mientras uno está delante, Windows ignora los clics y las teclas,
   aunque la imagen siga moviéndose. El portal lo avisa arriba. Se evita con `abrir-como-administrador.bat`.
 - **Equipo suspendido o apagado:** no responde. Si lo quieres siempre disponible, desactiva la suspensión.
@@ -75,7 +88,8 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 
 ## Problemas
 
-El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`. Anota dónde cae cada clic, pero no lo que escribes.
+El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`, o en
+`C:\Program Files\AccesoRemoto\datos` si usas el servicio. Anota dónde cae cada clic, pero no lo que escribes.
 Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 
 ## Cambios
@@ -84,3 +98,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Agente para Windows:** pantalla, ratón y teclado por WebRTC, con PIN por equipo y aviso si una ventana de administrador bloquea el control.
 - **Versión 2:** `abrir-agente.bat` y `abrir-como-administrador.bat`.
 - **Versión 3:** los clics ya no se bloquean al quedar solo el escritorio.
+- **Versión 3:** servicio de Windows para la pantalla de inicio de sesión y los avisos de administrador.

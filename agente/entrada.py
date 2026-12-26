@@ -4,6 +4,7 @@ import logging
 import time
 from ctypes import wintypes
 
+import escritorio
 import permisos
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -75,6 +76,7 @@ TECLAS = _tabla_teclas()
 
 
 def _enviar(*eventos):
+    escritorio.seguir()
     lote = (_Input * len(eventos))(*eventos)
     if user32.SendInput(len(eventos), lote, ctypes.sizeof(_Input)) != len(eventos):
         log.warning("Windows rechazó la entrada: error %s", ctypes.get_last_error())

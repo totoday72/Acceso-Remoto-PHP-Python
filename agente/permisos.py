@@ -9,6 +9,8 @@ import ctypes
 import threading
 from ctypes import wintypes
 
+import escritorio
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
@@ -167,6 +169,7 @@ class Ancla:
         self._ventana = None
 
     def _trabajar(self):
+        escritorio.seguir()
         self._ventana = user32.CreateWindowExW(0x80, "STATIC", None, 0x80000000, -100, -100, 1, 1,
                                                None, None, None, None)
         mensaje = wintypes.MSG()
