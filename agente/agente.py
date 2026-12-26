@@ -529,7 +529,8 @@ class Agente:
 
         def trabajo():
             try:
-                asyncio.run(self.bucle_principal())
+                # El bucle normal de Windows gasta el triple en cada paquete, y con mucho movimiento son miles por segundo.
+                asyncio.run(self.bucle_principal(), loop_factory=asyncio.SelectorEventLoop)
             except Exception:
                 log.exception("el agente se detuvo")
             finally:

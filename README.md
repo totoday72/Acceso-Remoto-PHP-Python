@@ -158,3 +158,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 7:** sesiones en una carpeta propia, que caducan a la hora sin uso o a las 12 horas.
 - **Versión 7:** la comprobación del PIN detecta a quien intente ponerse en medio de la conexión.
 - **Versión 7:** direcciones sin `.php` en el navegador.
+- **Versión 8:** cada paquete enviado por la red gasta menos procesador.
