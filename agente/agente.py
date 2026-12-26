@@ -21,7 +21,6 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from fractions import Fraction
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -44,8 +43,6 @@ MAX_FALLOS_PIN = 5
 BLOQUEO_PIN = 900        # segundos sin aceptar conexiones tras demasiados PIN malos
 LIMITE_ACCESO = 45       # segundos para completar la conexión y el PIN
 LIMITE_PULSO = 15        # segundos sin noticias del visor antes de cortar
-ANCHO_MAXIMO = 1920      # las pantallas más grandes se reducen a este ancho
-FPS = 20
 
 log = logging.getLogger("agente")
 
@@ -198,56 +195,6 @@ class Pantalla:
         self._hilo.shutdown(wait=False)
 
 
-def crear_pista(pantalla, al_cambiar_captura):
-    """Vídeo en negro hasta que se autoriza; después, la pantalla."""
-    import numpy as np
-    from aiortc import VideoStreamTrack
-    from av import VideoFrame
-
-    negro = np.zeros((360, 640, 4), np.uint8)
-
-    class Pista(VideoStreamTrack):
-        autorizada = False
-
-        def __init__(self):
-            super().__init__()
-            self._inicio = self._proximo = time.monotonic()
-            self._anterior = None
-            self._ultimo_cambio = 0.0
-            self._visible = True
-
-        def _cuadro(self):
-            pixeles = pantalla.capturar() if self.autorizada else negro
-            visible = pixeles is not None
-            if not visible:
-                pixeles = negro
-            iguales = (self._anterior is not None and self._anterior.shape == pixeles.shape
-                       and np.array_equal(self._anterior, pixeles))
-            self._anterior = pixeles
-            if not iguales:
-                self._ultimo_cambio = time.monotonic()
-            alto, ancho = pixeles.shape[:2]
-            escala = min(1, ANCHO_MAXIMO / ancho)
-            cuadro = VideoFrame.from_ndarray(pixeles, format="bgra").reformat(
-                width=int(ancho * escala) // 2 * 2, height=int(alto * escala) // 2 * 2, format="yuv420p")
-            return cuadro, visible
-
-        async def recv(self):
-            # Si la pantalla lleva 2 segundos quieta se baja el ritmo para no gastar procesador.
-            quieta = time.monotonic() - self._ultimo_cambio > 2
-            self._proximo = max(self._proximo + (0.2 if quieta else 1 / FPS), time.monotonic())
-            await asyncio.sleep(self._proximo - time.monotonic())
-            cuadro, visible = await pantalla.en_hilo(self._cuadro)
-            if visible != self._visible:
-                self._visible = visible
-                al_cambiar_captura(visible)
-            cuadro.pts = int((time.monotonic() - self._inicio) * 90000)
-            cuadro.time_base = Fraction(1, 90000)
-            return cuadro
-
-    return Pista()
-
-
 # ---------------------------------------------------------------- Una conexión
 
 class Conexion:
@@ -275,10 +222,12 @@ class Conexion:
         tarea.add_done_callback(self.tareas.discard)
 
     async def iniciar(self):
-        from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+        from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
+
+        from video import Pista
 
         self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in self.solicitud["ice"]]))
-        self.pista = crear_pista(self.pantalla, self.avisar_captura)
+        self.pista = Pista(self.pantalla, self.avisar_captura)
 
         @self.pc.on("datachannel")
         def _(canal):
@@ -295,7 +244,9 @@ class Conexion:
                 await self.cerrar("se perdió la conexión")
 
         await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
-        self.pc.addTrack(self.pista)
+        self.pista.emisor = self.pc.addTrack(self.pista)
+        vp8 = [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType in ("video/VP8", "video/rtx")]
+        self.pc.getTransceivers()[0].setCodecPreferences(vp8)  # es lo que produce video.py
         await self.pc.setLocalDescription(await self.pc.createAnswer())
         respuesta = self.pc.localDescription.sdp
         self.huellas = huellas(self.solicitud["oferta"], respuesta)
@@ -389,6 +340,7 @@ class Conexion:
         self.enviar(t="listo", monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
                                           for i, m in enumerate(lista)])
         self.autorizada = self.pista.autorizada = True
+        self.pista.despertar()
 
     def recibir(self, texto):
         try:
@@ -405,6 +357,8 @@ class Conexion:
         entrada = self.agente.entrada
         self.ultimo_pulso = time.monotonic()
         tipo = m["t"]
+        if tipo != "pulso":
+            self.pista.despertar()
         if tipo in ("mover", "boton"):
             area = self.pantalla.area
             if area is None:
@@ -609,14 +563,6 @@ def dibujar_icono(activo):
     return imagen
 
 
-def ajustar_calidad():
-    """aiortc viene pensado para videollamadas; el texto de una pantalla necesita más datos."""
-    from aiortc.codecs import h264, vpx
-    for codec in (vpx, h264):
-        codec.DEFAULT_BITRATE = 3_000_000
-        codec.MAX_BITRATE = 8_000_000
-
-
 def mostrar_error(texto):
     ctypes.windll.user32.MessageBoxW(None, texto, "Acceso remoto", 0x30 | 0x40000)
 
@@ -669,7 +615,6 @@ def main():
         handlers=[logging.handlers.RotatingFileHandler(CARPETA / "agente.log", maxBytes=500_000,
                                                        backupCount=1, encoding="utf-8")])
     logging.getLogger("aioice").setLevel(logging.WARNING)
-    ajustar_calidad()
     log.info("agente abierto (%s)", "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
     agente = Agente(json.loads(CONFIG.read_text(encoding="utf-8")))
     agente.ejecutar()

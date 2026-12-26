@@ -86,6 +86,11 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 - Si pierdes el teléfono, borra el archivo `datos-….sqlite` del hosting, crea el usuario otra vez y vuelve a
   enlazar los equipos.
 
+## Rendimiento
+
+El agente solo codifica imágenes cuando la pantalla cambia. Lo que más gasta son los vídeos y las animaciones.
+Durante una conexión, el registro anota el consumo cada 30 segundos.
+
 ## Problemas
 
 El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`, o en
@@ -99,3 +104,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 2:** `abrir-agente.bat` y `abrir-como-administrador.bat`.
 - **Versión 3:** los clics ya no se bloquean al quedar solo el escritorio.
 - **Versión 3:** servicio de Windows para la pantalla de inicio de sesión y los avisos de administrador.
+- **Versión 4:** menos consumo, porque solo se codifica cuando la pantalla cambia.
