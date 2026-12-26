@@ -28,6 +28,7 @@ CALIDADES = {
 CUADROS = (5, 10, 15, 20, 30)
 
 RITMO_POCO = 1 / 5       # segundos entre capturas si solo cambia una parte pequeña y nadie está usando el visor
+RITMO_RATON = 1 / 10     # mientras solo se mueve el puntero, que se dibuja en el visor y no viaja en el vídeo
 RITMO_QUIETO = 1 / 3     # cuando lleva un rato sin cambiar nada
 TIEMPO_ACTIVO = 1.5      # segundos que se mantiene el ritmo alto tras una orden del visor o un cambio grande
 REPASOS = 3              # imágenes extra tras un cambio grande, para que el texto termine de verse nítido
@@ -163,16 +164,22 @@ class Pista(VideoStreamTrack):
         self._red_revisada = 0.0
         self._despertar = asyncio.Event()
         self._inicio = self._cambio = self._cambio_grande = self._orden = time.monotonic()
-        self._captura = self._envio = 0.0
+        self._captura = self._envio = self._raton = 0.0
         self._repasos = 0
         self._anterior = None
         self._cuadro = None
         self._visible = True
         self._cuentas = [0, 0, time.monotonic(), time.process_time()]
 
-    def despertar(self):
+    def despertar(self, solo_raton=False):
         """Avisa de que el visor hizo algo: la pantalla puede cambiar en cualquier momento."""
-        self._orden = time.monotonic()
+        ahora = time.monotonic()
+        if solo_raton:
+            self._raton = ahora
+            if ahora - self._captura < RITMO_RATON:
+                return
+        else:
+            self._orden = ahora
         self._despertar.set()
 
     def ajustar(self, fps, calidad):
@@ -294,7 +301,10 @@ class Pista(VideoStreamTrack):
         while True:
             ahora = time.monotonic()
             activa = ahora - max(self._cambio_grande, self._orden) < TIEMPO_ACTIVO
-            ritmo = RITMO_POCO if ahora - self._cambio < TIEMPO_ACTIVO else RITMO_QUIETO
+            if ahora - self._raton < TIEMPO_ACTIVO:
+                ritmo = RITMO_RATON
+            else:
+                ritmo = RITMO_POCO if ahora - self._cambio < TIEMPO_ACTIVO else RITMO_QUIETO
             espera = self._captura + (1 / self._fps if activa else max(ritmo, 1 / self._fps)) - ahora
             if not activa:
                 self._despertar.clear()

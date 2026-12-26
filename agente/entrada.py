@@ -135,6 +135,10 @@ class Entrada:
         self._accionar(numero, abajo)
         (self._botones.add if abajo else self._botones.discard)(numero)
 
+    @property
+    def arrastrando(self):
+        return bool(self._botones)
+
     @staticmethod
     def _accionar(numero, abajo):
         """Pulsa o suelta el botón y, si Windows no le hizo caso, activa una ventana propia y lo repite."""

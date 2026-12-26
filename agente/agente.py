@@ -338,7 +338,7 @@ class Conexion:
         self.ultimo_pulso = time.monotonic()
         tipo = m["t"]
         if tipo != "pulso":
-            self.pista.despertar()
+            self.pista.despertar(solo_raton=tipo == "mover" and not entrada.arrastrando)
         if tipo in ("mover", "boton"):
             area = self.pantalla.area
             if area is None:

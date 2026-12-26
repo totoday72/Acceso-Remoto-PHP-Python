@@ -159,3 +159,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 7:** la comprobación del PIN detecta a quien intente ponerse en medio de la conexión.
 - **Versión 7:** direcciones sin `.php` en el navegador.
 - **Versión 8:** cada paquete enviado por la red gasta menos procesador.
+- **Versión 8:** mover el ratón sin pulsar gasta cerca de la mitad con 30 cuadros por segundo.
