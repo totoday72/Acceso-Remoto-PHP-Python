@@ -28,11 +28,14 @@ import requests
 import escritorio
 import permisos
 from pantalla import Pantalla
+from transferencia import Transferencia
 
 # servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
 COMO_SERVICIO = sys.argv[1:2] == ["servicio"]
 CARPETA = Path(__file__).resolve().parent / "datos" if COMO_SERVICIO else Path(os.environ["LOCALAPPDATA"]) / "AccesoRemoto"
 CARPETA_SERVICIO = Path(os.environ["ProgramFiles"]) / "AccesoRemoto"
+# Lo que se pega desde el visor. Como servicio va fuera de "datos", para que el Explorador del usuario pueda leerlo.
+CARPETA_RECIBIDOS = (CARPETA_SERVICIO if COMO_SERVICIO else CARPETA) / "recibidos"
 CODIGO_CERRADO = 10      # le dice a servicio.py que el usuario cerró el agente a propósito
 CONFIG = CARPETA / "config.json"
 CLAVE_INICIO = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -169,6 +172,7 @@ class Conexion:
         self.ventana_protegida = None
         self.ultimo_pulso = time.monotonic()
         self.pantalla = Pantalla()
+        self.transferencia = None
         self.tareas = set()
 
     def lanzar(self, corrutina):
@@ -182,12 +186,16 @@ class Conexion:
 
         from video import Pista
 
+        self.transferencia = Transferencia(self, self.agente.portapapeles, CARPETA_RECIBIDOS)
         self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in self.solicitud["ice"]]))
         h264 = "h264/90000" in self.solicitud["oferta"].lower()
         self.pista = Pista(self.pantalla, self.avisar_captura, h264)
 
         @self.pc.on("datachannel")
         def _(canal):
+            if canal.label == "datos" and self.transferencia.canal is None:
+                self.transferencia.abrir(canal)
+                return
             if self.canal is not None:
                 return
             self.canal = canal
@@ -296,7 +304,7 @@ class Conexion:
         await self.agente.activar(self)
         self.ultimo_pulso = time.monotonic()
         lista = await self.pantalla.en_hilo(self.pantalla.monitores)
-        self.enviar(t="listo", monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
+        self.enviar(t="listo", funciones=["portapapeles"], monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
                                           for i, m in enumerate(lista)])
         self.autorizada = self.pista.autorizada = True
         self.pista.despertar()
@@ -346,6 +354,8 @@ class Conexion:
             entrada.texto(str(m["texto"])[:10000])
         elif tipo == "video":
             self.pista.ajustar(int(m["fps"]), m["calidad"])
+        elif tipo == "portapapeles":
+            self.transferencia.activar(bool(m["activo"]))
         elif tipo == "monitor":
             self.pantalla.monitor = max(0, int(m["indice"]))
         elif tipo == "soltar":
@@ -360,6 +370,8 @@ class Conexion:
         if self.autorizada:
             self.agente.entrada.soltar_todo()
         self.agente.olvidar(self)
+        if self.transferencia:
+            self.transferencia.cerrar()
         await self.pc.close()
         self.pantalla.cerrar()
         await self.agente.informar(self.id, estado, detalle)
@@ -378,10 +390,12 @@ def preguntar_permiso(ip):
 class Agente:
     def __init__(self, config):
         from entrada import Entrada
+        from portapapeles import Portapapeles
 
         self.config = config
         self.portal = Portal(config)
         self.entrada = Entrada()
+        self.portapapeles = Portapapeles()
         self.conexiones = set()
         self.activa = None
         self.fallos_pin = []

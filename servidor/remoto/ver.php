@@ -18,6 +18,8 @@ cabecera($equipo['nombre'], 'visor'); ?>
   <span class="acciones" id="acciones" hidden>
     <select id="monitor" aria-label="Monitor" hidden></select>
     <span class="imagen" id="imagen"><?= campos_imagen($equipo) ?></span>
+    <label class="casilla"><input type="checkbox" id="compartir" checked> Portapapeles</label>
+    <button id="descargar" class="principal" hidden></button>
     <button id="pegar" title="Escribe en el otro equipo el texto que tienes copiado aquí">Escribir lo copiado</button>
     <button id="tareas">Administrador de tareas</button>
     <button id="completa">Pantalla completa</button>
@@ -34,4 +36,5 @@ cabecera($equipo['nombre'], 'visor'); ?>
   </form>
 </main>
 <script src="<?= estatico('visor.js') ?>"></script>
+<script src="<?= estatico('portapapeles.js') ?>"></script>
 </body></html>

@@ -5,7 +5,7 @@ Controla tus equipos Windows desde el navegador, pasando por tu propio hosting.
 - `servidor/remoto/`: el portal en PHP. Se sube al hosting.
 - `agente/`: el programa en Python. Se instala en cada equipo que quieras controlar.
 
-El hosting solo pone en contacto a los dos equipos. La imagen, el ratón y el teclado van cifrados
+El hosting solo pone en contacto a los dos equipos. La imagen, el ratón, el teclado y lo que copias van cifrados
 directamente de uno a otro con WebRTC y no pasan por el hosting.
 
 ## 1. Subir el portal al hosting
@@ -60,6 +60,25 @@ porque cada equipo pregunta al portal cada 4 segundos.
 En pantalla completa también se envían Alt+Tab, Ctrl+W y la tecla Windows.
 Para salir, mantén pulsada la tecla Esc.
 
+### Copiar y pegar
+
+Los dos equipos comparten el portapapeles mientras estás conectado: textos, imágenes y archivos.
+
+- **De tu equipo al remoto:** copia como siempre, haz clic en la pantalla remota y pulsa Ctrl+V. También puedes arrastrar
+  archivos hasta la pantalla remota y pegarlos después en la carpeta que quieras.
+- **Del remoto a tu equipo:** copia allí el texto o la imagen y pégalo aquí. Si copias archivos, aparece arriba el botón
+  **Descargar**, y llegan a tu carpeta de descargas. Varios archivos o una carpeta llegan juntos en un ZIP.
+
+La primera vez, el navegador pregunta si la página puede ver el portapapeles. Acéptalo para poder pegar allí también con
+el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
+
+- Máximo por copia: 500 MB en archivos, 30 MB en imágenes y 5 MB en texto.
+- Para enviar una carpeta de tu equipo, comprímela antes: el navegador no entrega carpetas.
+- El texto llega sin negritas ni colores.
+- Los archivos que envías se guardan en la carpeta `recibidos` del agente. Los de más de un día se borran
+  al enviar otros.
+- Para dejar de compartir, por ejemplo antes de copiar una contraseña, desmarca **Portapapeles** en la barra de arriba.
+
 ## Qué no puede hacer
 
 - **Pantalla bloqueada o de inicio de sesión:** sin el servicio, no se ve ni se controla. Tras reiniciar, alguien tiene que
@@ -68,7 +87,7 @@ Para salir, mantén pulsada la tecla Esc.
 - **Programas abiertos como administrador:** mientras uno está delante, Windows ignora los clics y las teclas,
   aunque la imagen siga moviéndose. El portal lo avisa arriba. Se evita con `abrir-como-administrador.bat`.
 - **Equipo suspendido o apagado:** no responde. Si lo quieres siempre disponible, desactiva la suspensión.
-- No transmite sonido ni archivos.
+- No transmite sonido.
 
 ## Si dice que los equipos no lograron encontrarse
 
@@ -120,3 +139,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 4:** `medir-rendimiento.bat` para saber si el equipo puede usar la tarjeta gráfica.
 - **Versión 5:** H.264, con captura y codificación en la gráfica Intel cuando está disponible.
 - **Versión 5:** calidad y cuadros por segundo de cada equipo desde el portal.
+- **Versión 6:** portapapeles compartido, con textos, imágenes y archivos de hasta 500 MB.

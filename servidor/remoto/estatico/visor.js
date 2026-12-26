@@ -9,13 +9,25 @@ let canal = null;
 let listo = false;
 let intento = 0; // cambia en cada conexión para descartar lo que llegue de una anterior
 let pulso = null;
+const pulsadas = new Set(); // teclas que el otro equipo tiene pulsadas ahora mismo
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const hex = (b) => [...new Uint8Array(b)].map((n) => n.toString(16).padStart(2, '0')).join('');
 const deHex = (s) => Uint8Array.from(s.match(/../g), (n) => parseInt(n, 16));
 
 function enviar(mensaje) {
-  if (listo && canal?.readyState === 'open') canal.send(JSON.stringify(mensaje));
+  if (!listo || canal?.readyState !== 'open') return;
+  if (mensaje.t === 'soltar') pulsadas.clear();
+  if (mensaje.t === 'tecla') pulsadas[mensaje.abajo ? 'add' : 'delete'](mensaje.codigo);
+  canal.send(JSON.stringify(mensaje));
+}
+
+/** Muestra un mensaje arriba durante unos segundos. */
+let borrarAviso = null;
+function avisar(texto, segundos = 5) {
+  clearTimeout(borrarAviso);
+  $('estado').textContent = texto;
+  borrarAviso = setTimeout(() => { if (listo) $('estado').textContent = 'Conectado'; }, segundos * 1000);
 }
 
 async function api(accion, cuerpo) {
@@ -36,6 +48,9 @@ function terminar(motivo) {
   pc?.close();
   pc = canal = null;
   video.srcObject = null;
+  pulsadas.clear();
+  clearTimeout(borrarAviso);
+  portapapeles.cerrar();
   video.hidden = $('acciones').hidden = true;
   $('acceso').hidden = false;
   $('conectar').disabled = false;
@@ -92,6 +107,7 @@ async function conectar(pin) {
   };
 
   canal = pc.createDataChannel('control');
+  portapapeles.abrir(pc.createDataChannel('datos'));
   canal.onclose = () => { if (vigente()) terminar('Se cerró la conexión.'); };
   canal.onmessage = async (e) => {
     const m = JSON.parse(e.data);
@@ -105,7 +121,7 @@ async function conectar(pin) {
     } else if (m.t === 'no') {
       terminar(m.motivo);
     } else if (m.t === 'listo') {
-      empezar(m.monitores);
+      empezar(m);
     } else if (m.t === 'aviso') {
       $('estado').textContent = m.texto;
     }
@@ -143,8 +159,9 @@ async function conectar(pin) {
   throw new Error('El equipo no respondió. Comprueba que esté encendido y con el agente abierto.');
 }
 
-function empezar(monitores) {
+function empezar({ monitores, funciones = [] }) {
   listo = true;
+  portapapeles.disponible = funciones.includes('portapapeles'); // los agentes anteriores a la versión 6 no lo tienen
   $('pin').value = '';
   $('estado').textContent = 'Conectado';
   $('acceso').hidden = true;
@@ -152,6 +169,7 @@ function empezar(monitores) {
   $('monitor').replaceChildren(...monitores.map((nombre, i) => new Option(nombre, i)));
   $('monitor').hidden = monitores.length < 2;
   enviarImagen();
+  enviarCompartir();
   pulso = setInterval(() => enviar({ t: 'pulso' }), 3000);
   video.play().catch(() => {});
   video.focus();
@@ -212,8 +230,16 @@ video.addEventListener('wheel', (e) => {
 // Se envía la tecla física, no la letra: el equipo remoto la interpreta con su propia distribución,
 // y así funcionan las tildes, la ñ y AltGr.
 
-video.addEventListener('keydown', (e) => { e.preventDefault(); enviar({ t: 'tecla', codigo: e.code, abajo: true }); });
-video.addEventListener('keyup', (e) => { e.preventDefault(); enviar({ t: 'tecla', codigo: e.code, abajo: false }); });
+video.addEventListener('keydown', (e) => {
+  // Al pegar no se cancela la tecla: así el navegador entrega lo copiado aquí sin pedir permiso.
+  if (portapapeles.empiezaPegado(e)) return;
+  e.preventDefault();
+  portapapeles.enOrden({ t: 'tecla', codigo: e.code, abajo: true });
+});
+video.addEventListener('keyup', (e) => {
+  e.preventDefault();
+  portapapeles.enOrden({ t: 'tecla', codigo: e.code, abajo: false });
+});
 video.addEventListener('blur', () => enviar({ t: 'soltar' }));
 window.addEventListener('blur', () => enviar({ t: 'soltar' }));
 
@@ -232,6 +258,21 @@ $('imagen').addEventListener('change', () => {
   enviarImagen();
   api('imagen', { equipo: Number(equipo), ...imagen() })
     .catch((error) => { $('estado').textContent = `No se guardó el ajuste: ${error.message}`; });
+  video.focus();
+});
+
+// --- Portapapeles: se recuerda en este navegador si está activado ---
+
+function enviarCompartir() {
+  enviar({ t: 'portapapeles', activo: $('compartir').checked });
+  portapapeles.olvidar(); // mientras no se comparte, cualquiera de los dos equipos puede copiar otra cosa
+  if ($('compartir').checked) portapapeles.llevar();
+}
+
+$('compartir').checked = localStorage.getItem('compartir') !== 'no';
+$('compartir').addEventListener('change', () => {
+  localStorage.setItem('compartir', $('compartir').checked ? 'si' : 'no');
+  enviarCompartir();
   video.focus();
 });
 

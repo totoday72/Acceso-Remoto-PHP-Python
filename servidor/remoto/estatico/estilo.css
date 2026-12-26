@@ -59,3 +59,5 @@ th { color: var(--suave); font-weight: 600; }
 .equipos .linea label { flex: 0 1 11rem; }
 .equipos details[open] { flex-basis: 100%; }
 .equipos details form { margin-top: .6rem; }
+.acciones .casilla { display: flex; align-items: center; gap: .35rem; }
+.casilla input { width: auto; margin: 0; }
