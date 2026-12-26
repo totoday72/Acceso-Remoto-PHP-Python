@@ -25,7 +25,7 @@ DESTINO = Path(os.environ["ProgramFiles"]) / "AccesoRemoto"
 DATOS = DESTINO / "datos"
 SERVICIO = "AccesoRemoto"
 CODIGO_CERRADO = 10  # agente.py sale con este código si lo cierran desde el icono
-ARCHIVOS = ("agente.py", "entrada.py", "permisos.py", "escritorio.py", "pantalla.py", "video.py", "portapapeles.py",
+ARCHIVOS = ("agente.py", "entrada.py", "permisos.py", "escritorio.py", "pantalla.py", "video.py", "sonido.py", "portapapeles.py",
             "transferencia.py", "servicio.py", "requirements.txt")
 
 log = logging.getLogger("servicio")

@@ -172,6 +172,7 @@ class Conexion:
         self.ventana_protegida = None
         self.ultimo_pulso = time.monotonic()
         self.pantalla = Pantalla()
+        self.sonido = None
         self.transferencia = None
         self.tareas = set()
 
@@ -212,6 +213,10 @@ class Conexion:
         formatos = ("video/H264" if h264 else "video/VP8", "video/rtx")  # el que produce video.py
         self.pc.getTransceivers()[0].setCodecPreferences(
             [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType in formatos])
+        if "\nm=audio" in self.solicitud["oferta"]:
+            from sonido import PistaSonido
+            self.sonido = PistaSonido()
+            self.pc.addTrack(self.sonido)
         # Va después de elegir el formato: aiortc lo decide al recibir la oferta.
         await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
         await self.pc.setLocalDescription(await self.pc.createAnswer())
@@ -304,7 +309,7 @@ class Conexion:
         await self.agente.activar(self)
         self.ultimo_pulso = time.monotonic()
         lista = await self.pantalla.en_hilo(self.pantalla.monitores)
-        self.enviar(t="listo", funciones=["portapapeles"], monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
+        self.enviar(t="listo", funciones=["portapapeles", "sonido"], monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
                                           for i, m in enumerate(lista)])
         self.autorizada = self.pista.autorizada = True
         self.pista.despertar()
@@ -354,6 +359,9 @@ class Conexion:
             entrada.texto(str(m["texto"])[:10000])
         elif tipo == "video":
             self.pista.ajustar(int(m["fps"]), m["calidad"])
+        elif tipo == "sonido":
+            if self.sonido:
+                self.sonido.activar(bool(m["activo"]))
         elif tipo == "portapapeles":
             self.transferencia.activar(bool(m["activo"]))
         elif tipo == "monitor":
@@ -372,6 +380,8 @@ class Conexion:
         self.agente.olvidar(self)
         if self.transferencia:
             self.transferencia.cerrar()
+        if self.sonido:
+            self.sonido.stop()
         await self.pc.close()
         self.pantalla.cerrar()
         await self.agente.informar(self.id, estado, detalle)

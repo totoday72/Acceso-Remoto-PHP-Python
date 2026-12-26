@@ -19,6 +19,7 @@ cabecera($equipo['nombre'], 'visor'); ?>
     <select id="monitor" aria-label="Monitor" hidden></select>
     <span class="imagen" id="imagen"><?= campos_imagen($equipo) ?></span>
     <label class="casilla"><input type="checkbox" id="compartir" checked> Portapapeles</label>
+    <label class="casilla"><input type="checkbox" id="oir" checked> Sonido</label>
     <button id="descargar" class="principal" hidden></button>
     <button id="pegar" title="Escribe en el otro equipo el texto que tienes copiado aquí">Escribir lo copiado</button>
     <button id="tareas">Administrador de tareas</button>
@@ -28,6 +29,7 @@ cabecera($equipo['nombre'], 'visor'); ?>
 </header>
 <main class="lienzo">
   <video id="pantalla" autoplay playsinline muted tabindex="0" hidden></video>
+  <audio id="sonido" autoplay hidden></audio>
   <form class="tarjeta" id="acceso">
     <label>PIN de este equipo <small>el que elegiste al instalar el agente</small>
       <input type="password" id="pin" autocomplete="off" required autofocus></label>

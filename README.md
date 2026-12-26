@@ -5,7 +5,7 @@ Controla tus equipos Windows desde el navegador, pasando por tu propio hosting.
 - `servidor/remoto/`: el portal en PHP. Se sube al hosting.
 - `agente/`: el programa en Python. Se instala en cada equipo que quieras controlar.
 
-El hosting solo pone en contacto a los dos equipos. La imagen, el ratón, el teclado y lo que copias van cifrados
+El hosting solo pone en contacto a los dos equipos. La imagen, el sonido, el teclado y lo que copias van cifrados
 directamente de uno a otro con WebRTC y no pasan por el hosting.
 
 ## 1. Subir el portal al hosting
@@ -79,6 +79,11 @@ el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
   al enviar otros.
 - Para dejar de compartir, por ejemplo antes de copiar una contraseña, desmarca **Portapapeles** en la barra de arriba.
 
+### Sonido
+
+Se oye lo que suena en el equipo remoto. Se apaga con la casilla **Sonido** de la barra de arriba. El equipo necesita una
+salida de sonido activa, aunque no tenga altavoces encendidos.
+
 ## Qué no puede hacer
 
 - **Pantalla bloqueada o de inicio de sesión:** sin el servicio, no se ve ni se controla. Tras reiniciar, alguien tiene que
@@ -87,7 +92,7 @@ el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
 - **Programas abiertos como administrador:** mientras uno está delante, Windows ignora los clics y las teclas,
   aunque la imagen siga moviéndose. El portal lo avisa arriba. Se evita con `abrir-como-administrador.bat`.
 - **Equipo suspendido o apagado:** no responde. Si lo quieres siempre disponible, desactiva la suspensión.
-- No transmite sonido.
+- No envía tu micrófono: el sonido va solo del equipo remoto hacia ti.
 
 ## Si dice que los equipos no lograron encontrarse
 
@@ -140,3 +145,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 5:** H.264, con captura y codificación en la gráfica Intel cuando está disponible.
 - **Versión 5:** calidad y cuadros por segundo de cada equipo desde el portal.
 - **Versión 6:** portapapeles compartido, con textos, imágenes y archivos de hasta 500 MB.
+- **Versión 6:** sonido del equipo remoto en el navegador.

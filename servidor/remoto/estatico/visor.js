@@ -47,7 +47,7 @@ function terminar(motivo) {
   clearInterval(pulso);
   pc?.close();
   pc = canal = null;
-  video.srcObject = null;
+  video.srcObject = $('sonido').srcObject = null;
   pulsadas.clear();
   clearTimeout(borrarAviso);
   portapapeles.cerrar();
@@ -97,7 +97,12 @@ async function conectar(pin) {
   const conexion = pc = new RTCPeerConnection({ iceServers: ice });
   const receptor = pc.addTransceiver('video', { direction: 'recvonly' }).receiver;
   if ('jitterBufferTarget' in receptor) receptor.jitterBufferTarget = 0;
-  pc.ontrack = (e) => { video.srcObject = new MediaStream([e.track]); };
+  const receptorSonido = pc.addTransceiver('audio', { direction: 'recvonly' }).receiver;
+  if ('jitterBufferTarget' in receptorSonido) receptorSonido.jitterBufferTarget = 60;
+  pc.ontrack = (e) => {
+    // Van en flujos separados para que el navegador no retrase la imagen esperando al sonido.
+    (e.track.kind === 'audio' ? $('sonido') : video).srcObject = new MediaStream([e.track]);
+  };
   pc.onconnectionstatechange = () => {
     if (!vigente()) return;
     if (conexion.connectionState === 'failed') {
@@ -127,7 +132,9 @@ async function conectar(pin) {
     }
   };
 
-  await pc.setLocalDescription();
+  // Sin «stereo=1» el navegador mezcla el sonido en un solo canal.
+  const inicial = await pc.createOffer();
+  await pc.setLocalDescription({ type: 'offer', sdp: inicial.sdp.replace('useinbandfec=1', 'useinbandfec=1;stereo=1') });
   // Se manda todo en un solo mensaje, así que se espera a tener las rutas de red (3 s como mucho).
   const limiteRed = Date.now() + 3000;
   while (conexion.iceGatheringState !== 'complete' && Date.now() < limiteRed) await esperar(50);
@@ -169,6 +176,7 @@ function empezar({ monitores, funciones = [] }) {
   $('monitor').replaceChildren(...monitores.map((nombre, i) => new Option(nombre, i)));
   $('monitor').hidden = monitores.length < 2;
   enviarImagen();
+  enviarSonido();
   enviarCompartir();
   pulso = setInterval(() => enviar({ t: 'pulso' }), 3000);
   video.play().catch(() => {});
@@ -261,7 +269,17 @@ $('imagen').addEventListener('change', () => {
   video.focus();
 });
 
-// --- Portapapeles: se recuerda en este navegador si está activado ---
+// --- Sonido y portapapeles: se recuerda en este navegador si están activados ---
+
+function enviarSonido() {
+  enviar({ t: 'sonido', activo: $('oir').checked });
+  $('sonido').muted = !$('oir').checked;
+  if ($('oir').checked) {
+    $('sonido').play().catch((error) => {
+      if (error.name === 'NotAllowedError') avisar('El navegador bloqueó el sonido. Desmarca y marca «Sonido».', 10);
+    });
+  }
+}
 
 function enviarCompartir() {
   enviar({ t: 'portapapeles', activo: $('compartir').checked });
@@ -269,12 +287,14 @@ function enviarCompartir() {
   if ($('compartir').checked) portapapeles.llevar();
 }
 
-$('compartir').checked = localStorage.getItem('compartir') !== 'no';
-$('compartir').addEventListener('change', () => {
-  localStorage.setItem('compartir', $('compartir').checked ? 'si' : 'no');
-  enviarCompartir();
-  video.focus();
-});
+for (const [id, accion] of [['oir', enviarSonido], ['compartir', enviarCompartir]]) {
+  $(id).checked = localStorage.getItem(id) !== 'no';
+  $(id).addEventListener('change', () => {
+    localStorage.setItem(id, $(id).checked ? 'si' : 'no');
+    accion();
+    video.focus();
+  });
+}
 
 // --- Botones ---
 
