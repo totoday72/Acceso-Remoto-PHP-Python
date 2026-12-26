@@ -60,6 +60,9 @@ porque cada equipo pregunta al portal cada 4 segundos.
 En pantalla completa también se envían Alt+Tab, Ctrl+W y la tecla Windows.
 Para salir, mantén pulsada la tecla Esc.
 
+Si el equipo tiene varios monitores, acerca el ratón al lado izquierdo o derecho de la pantalla completa: aparece una
+flecha para pasar al monitor anterior o al siguiente.
+
 ### Copiar y pegar
 
 Los dos equipos comparten el portapapeles mientras estás conectado: textos, imágenes y archivos.
@@ -162,3 +165,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 8:** cada paquete enviado por la red gasta menos procesador.
 - **Versión 8:** mover el ratón sin pulsar gasta cerca de la mitad con 30 cuadros por segundo.
 - **Versión 8:** la tarjeta gráfica convierte los colores cuando puede y, si no, el procesador lo hace con menos trabajo.
+- **Versión 9:** flechas para cambiar de monitor en pantalla completa.

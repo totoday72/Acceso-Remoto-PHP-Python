@@ -187,6 +187,7 @@ function empezar({ monitores, funciones = [] }) {
   video.hidden = $('acciones').hidden = false;
   $('monitor').replaceChildren(...monitores.map((nombre, i) => new Option(nombre, i)));
   $('monitor').hidden = monitores.length < 2;
+  ponerFlechas();
   enviarImagen();
   enviarSonido();
   enviarCompartir();
@@ -308,9 +309,55 @@ for (const [id, accion] of [['oir', enviarSonido], ['compartir', enviarCompartir
   });
 }
 
+// --- Flechas para cambiar de monitor en pantalla completa ---
+// Aparecen al acercar el ratón a un lado, para no tapar la imagen mientras se trabaja.
+
+const flechas = [[$('anterior'), -1], [$('siguiente'), 1]];
+
+/** Deja solo las que llevan a un monitor que existe. */
+function ponerFlechas() {
+  const { options, selectedIndex } = $('monitor');
+  for (const [flecha, paso] of flechas) {
+    const destino = options[selectedIndex + paso];
+    flecha.hidden = !destino;
+    flecha.title = destino ? destino.text : '';
+  }
+}
+
+let ocultarFlechas = null;
+function mostrarFlechas(cuales) {
+  clearTimeout(ocultarFlechas);
+  ocultarFlechas = null;
+  for (const [flecha, paso] of flechas) flecha.classList.toggle('visible', cuales.includes(paso));
+}
+
+for (const [flecha, paso] of flechas) {
+  flecha.addEventListener('mousedown', (e) => e.preventDefault()); // el teclado sigue en la pantalla remota
+  flecha.addEventListener('click', () => verMonitor($('monitor').selectedIndex + paso));
+}
+document.querySelector('.lienzo').addEventListener('pointermove', (e) => {
+  if (e.buttons) return; // se está arrastrando algo en el otro equipo
+  const x = e.clientX / window.innerWidth;
+  if (x < 0.12) mostrarFlechas([-1]);
+  else if (x > 0.88) mostrarFlechas([1]);
+  else if (!ocultarFlechas) mostrarFlechas([]);
+});
+document.addEventListener('fullscreenchange', () => {
+  // Al entrar se ven un momento, para que se sepa que están ahí.
+  mostrarFlechas([-1, 1]);
+  ocultarFlechas = setTimeout(() => mostrarFlechas([]), 3000);
+});
+
 // --- Botones ---
 
-$('monitor').addEventListener('change', (e) => { enviar({ t: 'monitor', indice: Number(e.target.value) }); video.focus(); });
+function verMonitor(indice) {
+  $('monitor').selectedIndex = indice;
+  enviar({ t: 'monitor', indice });
+  ponerFlechas();
+  video.focus();
+}
+
+$('monitor').addEventListener('change', (e) => verMonitor(e.target.selectedIndex));
 $('tareas').addEventListener('click', () => {
   const teclas = ['ControlLeft', 'ShiftLeft', 'Escape'];
   for (const codigo of teclas) enviar({ t: 'tecla', codigo, abajo: true });

@@ -31,6 +31,10 @@ cabecera($equipo['nombre'], 'visor'); ?>
 <main class="lienzo">
   <video id="pantalla" autoplay playsinline muted tabindex="0" hidden></video>
   <audio id="sonido" autoplay hidden></audio>
+  <button class="flecha anterior" id="anterior" tabindex="-1" aria-label="Monitor anterior" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+  <button class="flecha siguiente" id="siguiente" tabindex="-1" aria-label="Monitor siguiente" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
   <form class="tarjeta" id="acceso">
     <label>PIN de este equipo <small>el que elegiste al instalar el agente</small>
       <input type="password" id="pin" autocomplete="off" required autofocus></label>
