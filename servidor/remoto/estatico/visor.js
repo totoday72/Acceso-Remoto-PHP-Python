@@ -70,14 +70,22 @@ function huellas(...sdps) {
   return [...new Set(lineas)].sort().join('\n');
 }
 
+/** Las huellas de cada lado por separado, para que nadie en medio pueda colar las suyas mezcladas con las buenas. */
+function textoFirmado(reto, oferta, respuesta) {
+  // Los agentes anteriores a la versión 7 esperan todas las huellas juntas.
+  if (reto.version !== 2) return `${reto.nonce}\n${huellas(oferta, respuesta)}`;
+  return `v2\n${reto.nonce}\nvisor\n${huellas(oferta)}\nagente\n${huellas(respuesta)}`;
+}
+
 async function firmarReto(pin, reto, oferta, respuesta) {
+  // Con menos vueltas, un equipo falso podría averiguar el PIN a partir de la firma mucho más rápido.
+  if (!(reto.vueltas >= 600000)) throw new Error('El equipo respondió de forma extraña y no se envió el PIN.');
   const codificar = (t) => new TextEncoder().encode(t);
   const base = await crypto.subtle.importKey('raw', codificar(pin), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
     { name: 'PBKDF2', hash: 'SHA-256', salt: deHex(reto.sal), iterations: reto.vueltas }, base, 256);
   const clave = await crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const texto = `${reto.nonce}\n${huellas(oferta, respuesta)}`;
-  return hex(await crypto.subtle.sign('HMAC', clave, codificar(texto)));
+  return hex(await crypto.subtle.sign('HMAC', clave, codificar(textoFirmado(reto, oferta, respuesta))));
 }
 
 // --- Conexión ---
@@ -119,8 +127,12 @@ async function conectar(pin) {
     if (!vigente()) return;
     if (m.t === 'reto') {
       $('estado').textContent = 'Comprobando el PIN…';
-      const firma = await firmarReto(pin, m, oferta, respuesta);
-      if (vigente()) canal.send(JSON.stringify({ t: 'pin', firma }));
+      try {
+        const firma = await firmarReto(pin, m, oferta, respuesta);
+        if (vigente()) canal.send(JSON.stringify({ t: 'pin', firma }));
+      } catch (error) {
+        if (vigente()) terminar(error.message);
+      }
     } else if (m.t === 'espera') {
       $('estado').textContent = 'Esperando a que acepten en el otro equipo…';
     } else if (m.t === 'no') {

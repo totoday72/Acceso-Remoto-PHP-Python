@@ -71,10 +71,19 @@ def clave_del_pin(pin, sal):
     return hashlib.pbkdf2_hmac("sha256", pin.encode(), sal, VUELTAS_PIN)
 
 
-def huellas(*sdps):
-    """Las huellas de cifrado de los dos lados. Debe dar lo mismo que huellas() en visor.js."""
-    lineas = {l.strip().lower() for s in sdps for l in re.findall(r"^a=fingerprint:.*$", s, re.M)}
+def huellas(sdp):
+    """Las huellas de cifrado de un lado. Debe dar lo mismo que huellas() en visor.js."""
+    lineas = {l.strip().lower() for l in re.findall(r"^a=fingerprint:.*$", sdp, re.M)}
     return "\n".join(sorted(lineas))
+
+
+def texto_firmado(nonce, oferta, respuesta):
+    """Lo que el visor firma con el PIN. Debe dar lo mismo que textoFirmado() en visor.js.
+
+    Cada lado va por separado: con todas las huellas juntas, un portal manipulado podía ponerse en medio
+    añadiendo las suyas en ambos lados.
+    """
+    return f"v2\n{nonce}\nvisor\n{huellas(oferta)}\nagente\n{huellas(respuesta)}"
 
 
 # ---------------------------------------------------------------- Configuración
@@ -202,7 +211,7 @@ class Conexion:
             self.canal = canal
             canal.on("message", self.recibir)
             canal.on("close", lambda: self.lanzar(self.cerrar("desconectado")))
-            self.enviar(t="reto", nonce=self.nonce, sal=self.agente.config["sal"], vueltas=VUELTAS_PIN)
+            self.enviar(t="reto", version=2, nonce=self.nonce, sal=self.agente.config["sal"], vueltas=VUELTAS_PIN)
 
         @self.pc.on("connectionstatechange")
         async def _():
@@ -221,7 +230,7 @@ class Conexion:
         await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
         await self.pc.setLocalDescription(await self.pc.createAnswer())
         respuesta = self.pc.localDescription.sdp
-        self.huellas = huellas(self.solicitud["oferta"], respuesta)
+        self.texto_firmado = texto_firmado(self.nonce, self.solicitud["oferta"], respuesta)
         await asyncio.to_thread(self.agente.portal.pedir, "agente_responder",
                                 {"id": self.id, "respuesta": respuesta})
         self.lanzar(self.vigilar())
@@ -290,9 +299,8 @@ class Conexion:
         await self.cerrar(motivo, "rechazada")
 
     async def comprobar_pin(self, firma):
-        texto = f"{self.nonce}\n{self.huellas}"
         clave = bytes.fromhex(self.agente.config["pin"])
-        esperada = hmac.new(clave, texto.encode(), "sha256").hexdigest()
+        esperada = hmac.new(clave, self.texto_firmado.encode(), "sha256").hexdigest()
         if self.agente.pin_bloqueado():
             return await self.rechazar("Demasiados PIN incorrectos. Espera 15 minutos.")
         if not hmac.compare_digest(esperada.encode(), str(firma).encode()):

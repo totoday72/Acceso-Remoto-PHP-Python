@@ -130,6 +130,9 @@ el consumo.
 
 Sube los archivos nuevos encima de los anteriores, menos `privado/config.php`, y no borres `datos-….sqlite`.
 
+Para pasar a la versión 7, actualiza **primero el portal** y después los equipos. El portal nuevo funciona con agentes
+anteriores, pero un agente de la versión 7 con el portal viejo responde siempre «El PIN no es correcto».
+
 ## Problemas
 
 El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`, o en
@@ -151,3 +154,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 6:** sonido del equipo remoto en el navegador.
 - **Versión 7:** el límite de intentos ya no se puede saltar con muchas peticiones a la vez, y un extraño no puede bloquear tu entrada.
 - **Versión 7:** sesiones en una carpeta propia, que caducan a la hora sin uso o a las 12 horas.
+- **Versión 7:** la comprobación del PIN detecta a quien intente ponerse en medio de la conexión.
