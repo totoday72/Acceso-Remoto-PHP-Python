@@ -32,6 +32,13 @@ Necesitas PHP 7.4 o posterior con SQLite (`pdo_sqlite`) y **HTTPS activado**.
 Queda un icono verde junto al reloj, que se pone rojo mientras alguien está conectado. Con el botón derecho
 puedes cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesión en Windows.
 
+Una vez instalado ya no necesitas `instalar.bat`:
+
+- `abrir-agente.bat` abre el agente sin preguntar nada.
+- `abrir-como-administrador.bat` lo abre con permisos de administrador, para poder controlar también las
+  ventanas de administrador, como el Administrador de tareas. Si el agente ya estaba abierto, lo reemplaza.
+  Hay que abrirlo estando delante de ese equipo, porque Windows pide confirmación. Al reiniciar vuelve al modo normal.
+
 ## 3. Conectarte
 
 Entra al portal desde Chrome o Edge, pulsa **Conectar** y escribe el PIN del equipo. Tarda unos segundos,
@@ -46,7 +53,7 @@ Para salir, mantén pulsada la tecla Esc.
   iniciar sesión en ese equipo.
 - **Avisos de administrador (UAC):** no se controlan.
 - **Programas abiertos como administrador:** mientras uno está delante, Windows ignora los clics y las teclas,
-  aunque la imagen siga moviéndose. El portal lo avisa arriba.
+  aunque la imagen siga moviéndose. El portal lo avisa arriba. Se evita con `abrir-como-administrador.bat`.
 - **Equipo suspendido o apagado:** no responde. Si lo quieres siempre disponible, desactiva la suspensión.
 - No transmite sonido ni archivos.
 
@@ -75,3 +82,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 
 - **Versión 1:** portal en PHP con contraseña, código del teléfono y visor en el navegador.
 - **Agente para Windows:** pantalla, ratón y teclado por WebRTC, con PIN por equipo y aviso si una ventana de administrador bloquea el control.
+- **Versión 2:** `abrir-agente.bat` y `abrir-como-administrador.bat`.

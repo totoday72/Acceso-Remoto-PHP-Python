@@ -17,6 +17,7 @@ if errorlevel 1 goto error
 start "" entorno\Scripts\pythonw.exe agente.py reemplazar
 echo.
 echo El agente se esta abriendo: busca el icono verde junto al reloj.
+echo La proxima vez usa abrir-agente.bat, que no pregunta nada.
 pause
 exit /b 0
 :error
