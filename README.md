@@ -122,7 +122,8 @@ cambiar durante la conexión, en la barra de arriba, y quedan guardados.
   usan más internet. Si la red pierde datos, el agente baja la calidad por su cuenta y la recupera después.
 - **Cuadros:** es el máximo cuando hay movimiento. Con la pantalla quieta casi no se envía nada.
 
-Si el equipo tiene gráficos Intel compatibles, el agente los usa para capturar y codificar. Si no, usa el procesador.
+Si el equipo tiene gráficos Intel compatibles, el agente los usa para capturar, convertir los colores y codificar. Si algo de eso
+no funciona, lo hace el procesador.
 `medir-rendimiento.bat` muestra lo que admite cada equipo. El registro anota qué se está usando y, cada 30 segundos,
 el consumo.
 
@@ -160,3 +161,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 7:** direcciones sin `.php` en el navegador.
 - **Versión 8:** cada paquete enviado por la red gasta menos procesador.
 - **Versión 8:** mover el ratón sin pulsar gasta cerca de la mitad con 30 cuadros por segundo.
+- **Versión 8:** la tarjeta gráfica convierte los colores cuando puede y, si no, el procesador lo hace con menos trabajo.

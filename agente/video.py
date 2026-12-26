@@ -4,7 +4,8 @@ Casi todo el gasto está en convertir los colores y codificar cada imagen, así 
 - si la pantalla no cambia, no se convierte ni se codifica nada, y se mira con menos frecuencia;
 - si cambia una parte, solo se convierten las filas que cambiaron;
 - la pantalla se mira más o menos seguido según cuánto se mueva y si el visor está haciendo algo;
-- si el equipo lo permite, la tarjeta gráfica captura y codifica.
+- las imágenes no se copian: se comparan, convierten y codifican desde la memoria donde se capturaron;
+- si el equipo lo permite, la tarjeta gráfica captura, convierte los colores y codifica.
 """
 import asyncio
 import logging
@@ -15,6 +16,8 @@ from fractions import Fraction
 import av
 import numpy as np
 from aiortc import VideoStreamTrack
+
+from pantalla import NV12, Foto, a_yuv, tamano_reducido
 
 log = logging.getLogger("video")
 
@@ -41,7 +44,7 @@ PERDIDA_ALTA, PERDIDA_BAJA = 0.06, 0.01  # parte de los paquetes que no llega
 MARGEN_MAXIMO = 3        # veces que se puede recortar la calidad si la red no da abasto
 
 BASE = Fraction(1, 90000)
-NEGRO = np.zeros((360, 640, 4), np.uint8)
+NEGRO = Foto(np.zeros((360, 640, 4), np.uint8))
 
 
 class Codificador:
@@ -63,7 +66,7 @@ class Codificador:
 
     def _elegir(self):
         self._nombre = next(n for n in self._opciones if n not in self.descartados)
-        self.formato = "nv12" if self._nombre == "h264_qsv" else "yuv420p"
+        self.formato = "yuv420p" if self._nombre == "libvpx" else NV12
         self._codec = None
 
     def _abrir(self, ancho, alto, ajustes):
@@ -146,6 +149,24 @@ def _brillo(cuadro):
     return np.frombuffer(plano, np.uint8).reshape(-1, plano.line_size)[:cuadro.height:4, :cuadro.width:4]
 
 
+def _bandas_distintas(viejo, nuevo, escala):
+    """(primera, última) fila de la imagen que difiere en este plano, o None. Escala: filas de imagen por fila."""
+    ancho = viejo.shape[1] // 8 * 8
+    # Se comparan números de 8 bytes en vez de bytes sueltos: es bastante más rápido.
+    a, b = (p[:, :ancho].view(np.uint64) for p in (viejo, nuevo))
+    paso = BANDA // escala
+
+    def distinta(f):
+        return (a[f:f + paso] != b[f:f + paso]).any() or (viejo[f:f + paso, ancho:] != nuevo[f:f + paso, ancho:]).any()
+
+    bandas = range(0, len(viejo), paso)
+    primera = next((f for f in bandas if distinta(f)), None)
+    if primera is None:
+        return None
+    ultima = next(f for f in reversed(bandas) if distinta(f))
+    return primera * escala, (ultima + paso) * escala
+
+
 class Pista(VideoStreamTrack):
     """Vídeo en negro hasta que se autoriza; después, la pantalla. Entrega las imágenes ya codificadas."""
 
@@ -223,34 +244,29 @@ class Pista(VideoStreamTrack):
             return
         self._buena_desde = ahora
 
-    def _filas_cambiadas(self, nuevo):
+    def _filas_cambiadas(self, foto):
         """Devuelve (primera, última) fila que cambió, por bandas, o None si todo sigue igual."""
-        viejo = self._anterior
-        if viejo is None or viejo.shape != nuevo.shape:
-            return 0, nuevo.shape[0]
-        # Se comparan números de 4 bytes en vez de bytes sueltos: es bastante más rápido.
-        a, b = viejo.view(np.uint32), nuevo.view(np.uint32)
-        alto = nuevo.shape[0]
-        bandas = range(0, alto, BANDA)
-        primera = next((f for f in bandas if not np.array_equal(a[f:f + BANDA], b[f:f + BANDA])), None)
-        if primera is None:
+        vieja = self._anterior
+        if vieja is None or [p.shape for p in vieja.planos] != [p.shape for p in foto.planos]:
+            return 0, foto.alto
+        rangos = [r for r in (_bandas_distintas(a, b, foto.alto // len(a)) for a, b in zip(vieja.planos, foto.planos)) if r]
+        if not rangos:
             return None
-        ultima = next(f for f in reversed(bandas) if not np.array_equal(a[f:f + BANDA], b[f:f + BANDA]))
-        return primera, min(alto, ultima + BANDA)
+        return min(r[0] for r in rangos), min(foto.alto, max(r[1] for r in rangos))
 
-    def _convertir(self, pixeles, filas):
-        alto, ancho = pixeles.shape[:2]
-        escala = min(1, CALIDADES[self._calidad][2] / ancho)
-        destino = int(ancho * escala) // 2 * 2, int(alto * escala) // 2 * 2
+    def _convertir(self, foto, filas):
+        if foto.cuadro is not None:
+            self._cuadro = foto.cuadro
+            return
+        destino = tamano_reducido(foto.ancho, foto.alto, CALIDADES[self._calidad][2])
         formato = self._codificador.formato
         completo = (self._cuadro is None or self._cuadro.format.name != formato
                     or (self._cuadro.width, self._cuadro.height) != destino)
-        if completo or escala < 1 or ancho % 2 or filas == (0, alto):
-            self._cuadro = av.VideoFrame.from_ndarray(pixeles, format="bgra").reformat(
-                width=destino[0], height=destino[1], format=formato)
+        if completo or destino[0] < foto.ancho or filas == (0, foto.alto):
+            self._cuadro = a_yuv(foto.pixeles, *destino, formato)
             return
         primera, ultima = filas[0], min(filas[1], destino[1])
-        trozo = av.VideoFrame.from_ndarray(pixeles[primera:ultima], format="bgra").reformat(format=formato)
+        trozo = a_yuv(foto.pixeles[primera:ultima], foto.ancho, ultima - primera, formato)
         for plano, (de, a) in enumerate(zip(trozo.planes, self._cuadro.planes)):
             mitad = 1 if plano == 0 else 2  # los planos de color tienen la mitad de filas
             origen = np.frombuffer(de, np.uint8).reshape(-1, de.line_size)
@@ -261,20 +277,21 @@ class Pista(VideoStreamTrack):
 
     def _procesar(self):
         """Se ejecuta en el hilo de captura. Devuelve (datos o None, si se pudo ver la pantalla)."""
-        pixeles = self._pantalla.capturar() if self.autorizada else NEGRO
-        visible = pixeles is not None
+        ancho_maximo = CALIDADES[self._calidad][2] if self._codificador.formato == NV12 else 0
+        foto = self._pantalla.capturar(ancho_maximo) if self.autorizada else NEGRO
+        visible = foto is not None
         if not visible:
-            pixeles = NEGRO
+            foto = NEGRO
         ahora = time.monotonic()
         if self._reiniciar:
             self._reiniciar, self._anterior, self._cuadro = False, None, None
         self._cuentas[0] += 1
-        filas = self._filas_cambiadas(pixeles)
+        filas = self._filas_cambiadas(foto)
         if filas:
-            self._convertir(pixeles, filas)
-            self._anterior = pixeles
+            self._convertir(foto, filas)
+            self._anterior = foto
             self._cambio = ahora
-            poco = filas[1] - filas[0] < pixeles.shape[0] / 5
+            poco = filas[1] - filas[0] < foto.alto / 5
             if not poco:
                 self._cambio_grande = ahora
             self._repasos = max(self._repasos, REPASOS_POCO if poco else REPASOS)
@@ -289,7 +306,7 @@ class Pista(VideoStreamTrack):
         self._cuentas[1] += 1
         datos = self._codificador.codificar(self._sellar(ahora), self._ajustes(), completa)
         if datos is None:  # cambió de codificador, que puede pedir otro formato de color
-            self._convertir(pixeles, (0, pixeles.shape[0]))
+            self._convertir(foto, (0, foto.alto))
             datos = self._codificador.codificar(self._sellar(ahora), self._ajustes(), True)
         return datos, visible
 

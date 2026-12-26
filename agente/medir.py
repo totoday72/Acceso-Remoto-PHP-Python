@@ -55,6 +55,16 @@ def captura_tarjeta():
     return repetir(lambda: pasos[-1].pull())
 
 
+def captura_colores():
+    """La captura completa del agente: la tarjeta entrega la imagen con los colores ya convertidos."""
+    import entrada  # noqa: F401
+    from pantalla import Pantalla
+    pantalla = Pantalla()
+    if pantalla.capturar(2560).cuadro is None:
+        raise RuntimeError("la tarjeta no convierte los colores")
+    return repetir(lambda: pantalla.capturar(2560))
+
+
 def codificar(nombre):
     import av
     import numpy as np
@@ -90,13 +100,13 @@ def probar(argumentos):
 
 def main():
     if len(sys.argv) > 1:
-        print({"normal": captura_normal, "tarjeta": captura_tarjeta}[sys.argv[2]]() if sys.argv[1] == "captura"
+        print({"normal": captura_normal, "tarjeta": captura_tarjeta, "colores": captura_colores}[sys.argv[2]]() if sys.argv[1] == "captura"
               else codificar(sys.argv[2]))
         return
     print("Midiendo. Tarda menos de un minuto; mientras, mueve alguna ventana.\n")
     informe = [f"Windows {platform.version()}, {os.cpu_count()} hilos, {platform.processor()}"]
     print(informe[0])
-    pruebas = [("captura", "normal"), ("captura", "tarjeta")] + [("codificar", n) for n in CODIFICADORES]
+    pruebas = [("captura", "normal"), ("captura", "tarjeta"), ("captura", "colores")] + [("codificar", n) for n in CODIFICADORES]
     for prueba in pruebas:
         informe.append(f"{' '.join(prueba):22} {probar(prueba)}")
         print(informe[-1], flush=True)
