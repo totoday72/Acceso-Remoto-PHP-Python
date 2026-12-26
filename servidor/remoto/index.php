@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 intento_correcto();
                 session_regenerate_id(true);
                 $_SESSION['usuario'] = (int) $fila['id'];
+                $_SESSION['inicio'] = $_SESSION['actividad'] = time();
                 $_SESSION['csrf'] = bin2hex(random_bytes(32));
                 header('Location: index.php');
                 exit;

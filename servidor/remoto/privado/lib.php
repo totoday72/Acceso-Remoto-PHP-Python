@@ -4,6 +4,8 @@ declare(strict_types=1);
 const MAX_FALLOS_IP = 5;        // intentos fallidos por IP, o por navegador si ya entró antes
 const MAX_FALLOS_TOTAL = 30;    // intentos fallidos entre todas las IP, sin contar los navegadores conocidos
 const VENTANA_FALLOS = 900;     // en 15 minutos
+const INACTIVIDAD = 3600;       // segundos sin usar el portal antes de pedir la contraseña
+const VIDA_SESION = 12 * 3600;  // aunque se use sin parar
 const VIDA_SOLICITUD = 60;      // segundos que una solicitud espera al equipo
 
 // Opciones de imagen. Deben coincidir con las de video.py en el agente.
@@ -48,6 +50,8 @@ function cabeceras_seguras(): void
 /** Corta la petición si no va cifrada. Solo se permite HTTP en el propio equipo, para pruebas. */
 function exigir_https(bool $api = false): void
 {
+    ini_set('display_errors', '0'); // un error no debe mostrar rutas ni datos del servidor
+    header_remove('X-Powered-By');
     cabeceras_seguras();
     if (es_https()) {
         header('Strict-Transport-Security: max-age=31536000');
@@ -153,8 +157,18 @@ function hay_usuario(): bool
     return (bool) consultar('SELECT COUNT(*) FROM usuarios')->fetchColumn();
 }
 
-function iniciar_sesion_php(): void
+/** Con $cuenta en false, la petición no alarga la sesión: es la página la que pregunta sola, no la persona. */
+function iniciar_sesion_php(bool $cuenta = true): void
 {
+    // En un hosting compartido, la carpeta de sesiones de PHP puede ser la misma para otros clientes.
+    $carpeta = rtrim((string) config('carpeta_datos'), '/') . '/sesiones-'
+        . substr(hash_hmac('sha256', 'sesiones', (string) config('clave_instalacion')), 0, 32);
+    if (is_dir($carpeta) || @mkdir($carpeta, 0700) || is_dir($carpeta)) {
+        session_save_path($carpeta);
+        ini_set('session.gc_maxlifetime', (string) VIDA_SESION);
+        ini_set('session.gc_probability', '1');
+        ini_set('session.gc_divisor', '100');
+    }
     session_name('remoto');
     session_set_cookie_params([
         'lifetime' => 0,
@@ -165,11 +179,14 @@ function iniciar_sesion_php(): void
     ]);
     ini_set('session.use_strict_mode', '1');
     session_start();
-    if (isset($_SESSION['usuario']) && time() - ($_SESSION['actividad'] ?? 0) > 3600) {
+    if (isset($_SESSION['usuario']) && (time() - ($_SESSION['actividad'] ?? 0) > INACTIVIDAD
+        || time() - ($_SESSION['inicio'] ?? 0) > VIDA_SESION)) {
         $_SESSION = [];
         session_regenerate_id(true);
     }
-    $_SESSION['actividad'] = time();
+    if ($cuenta) {
+        $_SESSION['actividad'] = time();
+    }
     if (empty($_SESSION['csrf'])) {
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
     }

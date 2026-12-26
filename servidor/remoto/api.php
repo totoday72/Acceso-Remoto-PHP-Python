@@ -77,7 +77,7 @@ if ($accion === 'agente_estado' && $es_post) {
 
 // ----- Peticiones del navegador -----
 
-iniciar_sesion_php();
+iniciar_sesion_php($accion !== 'equipos');
 exigir_usuario(true);
 $sesion_csrf = $_SESSION['csrf'];
 session_write_close(); // libera el archivo de sesión para no bloquear otras peticiones
