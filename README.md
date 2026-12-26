@@ -3,7 +3,7 @@
 Controla tus equipos Windows desde el navegador, pasando por tu propio hosting.
 
 - `servidor/remoto/`: el portal en PHP. Se sube al hosting.
-- `agente/` (pendiente): el programa en Python que se instala en cada equipo que quieras controlar.
+- `agente/`: el programa en Python. Se instala en cada equipo que quieras controlar.
 
 El hosting solo pone en contacto a los dos equipos. La imagen, el ratón y el teclado van cifrados
 directamente de uno a otro con WebRTC y no pasan por el hosting.
@@ -21,10 +21,57 @@ Necesitas PHP 7.4 o posterior con SQLite (`pdo_sqlite`) y **HTTPS activado**.
 4. Comprueba que la carpeta privada está cerrada: `https://TU-DOMINIO/remoto/privado/config.php` debe dar
    error 403. Si no lo da, pon en `carpeta_datos` una ruta fuera de `public_html`.
 
-## 2. Agente para Windows
+## 2. Instalar el agente en cada equipo
 
-Todavía no está en el repositorio.
+1. Instala Python 3.12 o posterior (64 bits) desde <https://www.python.org/downloads/windows/>.
+2. Copia la carpeta `agente` a un sitio fijo, por ejemplo dentro de Documentos. Si la mueves después,
+   vuelve a abrir `instalar.bat`.
+3. En el portal, escribe el nombre del equipo y pulsa **Obtener código**.
+4. Abre `instalar.bat` y responde: la dirección del portal, el código y un PIN para ese equipo.
+
+Queda un icono verde junto al reloj, que se pone rojo mientras alguien está conectado. Con el botón derecho
+puedes cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesión en Windows.
+
+## 3. Conectarte
+
+Entra al portal desde Chrome o Edge, pulsa **Conectar** y escribe el PIN del equipo. Tarda unos segundos,
+porque cada equipo pregunta al portal cada 4 segundos.
+
+En pantalla completa también se envían Alt+Tab, Ctrl+W y la tecla Windows.
+Para salir, mantén pulsada la tecla Esc.
+
+## Qué no puede hacer
+
+- **Pantalla bloqueada o de inicio de sesión:** no se ve ni se controla. Tras reiniciar, alguien tiene que
+  iniciar sesión en ese equipo.
+- **Avisos de administrador (UAC):** no se controlan.
+- **Programas abiertos como administrador:** mientras uno está delante, Windows ignora los clics y las teclas,
+  aunque la imagen siga moviéndose. El portal lo avisa arriba.
+- **Equipo suspendido o apagado:** no responde. Si lo quieres siempre disponible, desactiva la suspensión.
+- No transmite sonido ni archivos.
+
+## Si dice que los equipos no lograron encontrarse
+
+Algunas redes, sobre todo móviles o de empresa, no permiten la conexión directa. Hace falta un servidor
+TURN, que retransmite los datos ya cifrados. Un hosting compartido no puede hacer esa función, así que hay que contratar
+uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que tocar los equipos.
+
+## Seguridad
+
+- Para entrar hacen falta la contraseña, el código del teléfono y, además, el PIN del equipo.
+- El PIN no se guarda en el portal ni se envía. Tras 5 fallos, el equipo no acepta conexiones durante 15 minutos.
+- Aun así, quien controlara tu hosting podría cambiar la página para robarte el PIN la próxima vez que lo
+  escribas. Usa una contraseña única en el hosting y activa allí la verificación en dos pasos.
+- Si pierdes un equipo, pulsa **Quitar** en el portal.
+- Si pierdes el teléfono, borra el archivo `datos-….sqlite` del hosting, crea el usuario otra vez y vuelve a
+  enlazar los equipos.
+
+## Problemas
+
+El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`.
+Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 
 ## Cambios
 
 - **Versión 1:** portal en PHP con contraseña, código del teléfono y visor en el navegador.
+- **Agente para Windows:** pantalla, ratón y teclado por WebRTC, con PIN por equipo y aviso si una ventana de administrador bloquea el control.

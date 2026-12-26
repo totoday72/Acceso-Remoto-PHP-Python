@@ -1,0 +1,627 @@
+"""Agente de acceso remoto para Windows.
+
+Uso:
+    python agente.py configurar    enlaza este equipo con el portal y activa el inicio automático
+    python agente.py               abre el agente (icono junto al reloj)
+    python agente.py reemplazar    cierra el agente que esté abierto y abre este en su lugar
+    python agente.py quitar        borra la configuración y el inicio automático
+"""
+import asyncio
+import ctypes
+import getpass
+import hashlib
+import hmac
+import json
+import logging
+import logging.handlers
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from fractions import Fraction
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+
+import permisos
+
+CARPETA = Path(os.environ["LOCALAPPDATA"]) / "AccesoRemoto"
+CONFIG = CARPETA / "config.json"
+CLAVE_INICIO = r"Software\Microsoft\Windows\CurrentVersion\Run"
+NOMBRE_INICIO = "AccesoRemoto"
+
+VUELTAS_PIN = 600_000
+MAX_FALLOS_PIN = 5
+BLOQUEO_PIN = 900        # segundos sin aceptar conexiones tras demasiados PIN malos
+LIMITE_ACCESO = 45       # segundos para completar la conexión y el PIN
+LIMITE_PULSO = 15        # segundos sin noticias del visor antes de cortar
+ANCHO_MAXIMO = 1920      # las pantallas más grandes se reducen a este ancho
+FPS = 20
+
+log = logging.getLogger("agente")
+
+
+# ---------------------------------------------------------------- Portal
+
+class Portal:
+    def __init__(self, config):
+        self.url = config["url"]
+        self.cabeceras = {"X-Equipo": config["id"], "X-Token": config["token"]}
+        self.sesion = requests.Session()
+
+    def pedir(self, accion, datos=None):
+        # Sin redirecciones, para no entregar el código del equipo a otra dirección.
+        r = self.sesion.post(f"{self.url}/api.php", params={"a": accion}, json=datos or {},
+                             headers=self.cabeceras, timeout=20, allow_redirects=False)
+        if r.status_code != 200:
+            raise RuntimeError(f"el portal respondió {r.status_code}: {r.text[:200]}")
+        return r.json()
+
+
+def clave_del_pin(pin, sal):
+    return hashlib.pbkdf2_hmac("sha256", pin.encode(), sal, VUELTAS_PIN)
+
+
+def huellas(*sdps):
+    """Las huellas de cifrado de los dos lados. Debe dar lo mismo que huellas() en visor.js."""
+    lineas = {l.strip().lower() for s in sdps for l in re.findall(r"^a=fingerprint:.*$", s, re.M)}
+    return "\n".join(sorted(lineas))
+
+
+# ---------------------------------------------------------------- Configuración
+
+def configurar():
+    print("\n=== Acceso remoto: configurar este equipo ===\n")
+    if CONFIG.exists() and not input("Este equipo ya está configurado. ¿Quieres cambiar el código o el PIN? (s/N): "
+                                     ).strip().lower().startswith("s"):
+        activar_inicio()
+        print("\nSe conserva la configuración que ya tenías.")
+        return
+    while True:
+        url = input("Dirección del portal (ej. https://midominio.com/remoto): ").strip().rstrip("/")
+        url = re.sub(r"/index\.php$", "", url)
+        partes = urlparse(url)
+        if partes.scheme == "https" and partes.hostname:
+            break
+        if partes.scheme == "http" and partes.hostname in ("localhost", "127.0.0.1"):
+            break
+        print("  Tiene que empezar por https://")
+    while True:
+        codigo = input("Código del equipo (sale en el portal al agregarlo): ").strip()
+        if not re.fullmatch(r"\d+\.[0-9a-f]{64}", codigo):
+            print("  El código no está completo. Cópialo entero.")
+            continue
+        id_equipo, token = codigo.split(".")
+        config = {"url": url, "id": id_equipo, "token": token}
+        try:
+            Portal(config).pedir("agente_consultar")
+            break
+        except Exception as error:
+            print(f"  No se pudo entrar al portal: {error}")
+            if input("  ¿Volver a escribir la dirección? (s/n): ").strip().lower().startswith("s"):
+                return configurar()
+    print("\nElige un PIN para este equipo. Se pide cada vez que te conectas y no se guarda en el portal.")
+    while True:
+        pin = getpass.getpass("PIN (8 caracteres o más, no se ve al escribir): ")
+        if len(pin) < 8:
+            print("  Es muy corto.")
+        elif pin != getpass.getpass("Repite el PIN: "):
+            print("  No son iguales.")
+        else:
+            break
+    sal = secrets.token_bytes(16)
+    config.update(sal=sal.hex(), pin=clave_del_pin(pin, sal).hex())
+    config["preguntar"] = input(
+        "¿Pedir permiso en esta pantalla antes de cada conexión? (s/N): ").strip().lower().startswith("s")
+
+    CARPETA.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    activar_inicio()
+    print("\nListo. El agente se abrirá solo cada vez que inicies sesión en Windows.")
+
+
+def activar_inicio():
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, CLAVE_INICIO) as clave:
+        orden = f'"{Path(sys.executable).with_name("pythonw.exe")}" "{Path(__file__).resolve()}"'
+        winreg.SetValueEx(clave, NOMBRE_INICIO, 0, winreg.REG_SZ, orden)
+
+
+def quitar():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, CLAVE_INICIO, 0, winreg.KEY_SET_VALUE) as clave:
+            winreg.DeleteValue(clave, NOMBRE_INICIO)
+    except FileNotFoundError:
+        pass
+    CONFIG.unlink(missing_ok=True)
+    print("Configuración borrada. Quita también el equipo en el portal y cierra el icono junto al reloj.")
+
+
+# ---------------------------------------------------------------- Pantalla
+
+class Pantalla:
+    """Captura un monitor. mss exige usar siempre el mismo hilo, por eso tiene el suyo."""
+
+    def __init__(self):
+        self._hilo = ThreadPoolExecutor(1, thread_name_prefix="captura")
+        self._mss = None
+        self.monitor = 0
+        self.area = None
+
+    async def en_hilo(self, funcion):
+        return await asyncio.get_running_loop().run_in_executor(self._hilo, funcion)
+
+    def _abrir(self):
+        if self._mss is None:
+            import mss
+            self._mss = mss.MSS()
+        return self._mss
+
+    def monitores(self):
+        self._mss = None  # se vuelve a abrir para notar si se conectó o quitó un monitor
+        return self._abrir().monitors[1:]
+
+    def capturar(self):
+        """Devuelve los píxeles BGRA del monitor elegido, o None si Windows no deja capturar."""
+        import numpy as np
+        try:
+            lista = self._abrir().monitors[1:]
+            self.area = lista[min(self.monitor, len(lista) - 1)]
+            foto = self._mss.grab(self.area)
+        except Exception as error:
+            log.debug("sin captura: %s", error)
+            self._mss = None
+            return None
+        return np.frombuffer(foto.raw, np.uint8).reshape(foto.height, foto.width, 4)
+
+    def cerrar(self):
+        self._hilo.shutdown(wait=False)
+
+
+def crear_pista(pantalla, al_cambiar_captura):
+    """Vídeo en negro hasta que se autoriza; después, la pantalla."""
+    import numpy as np
+    from aiortc import VideoStreamTrack
+    from av import VideoFrame
+
+    negro = np.zeros((360, 640, 4), np.uint8)
+
+    class Pista(VideoStreamTrack):
+        autorizada = False
+
+        def __init__(self):
+            super().__init__()
+            self._inicio = self._proximo = time.monotonic()
+            self._anterior = None
+            self._ultimo_cambio = 0.0
+            self._visible = True
+
+        def _cuadro(self):
+            pixeles = pantalla.capturar() if self.autorizada else negro
+            visible = pixeles is not None
+            if not visible:
+                pixeles = negro
+            iguales = (self._anterior is not None and self._anterior.shape == pixeles.shape
+                       and np.array_equal(self._anterior, pixeles))
+            self._anterior = pixeles
+            if not iguales:
+                self._ultimo_cambio = time.monotonic()
+            alto, ancho = pixeles.shape[:2]
+            escala = min(1, ANCHO_MAXIMO / ancho)
+            cuadro = VideoFrame.from_ndarray(pixeles, format="bgra").reformat(
+                width=int(ancho * escala) // 2 * 2, height=int(alto * escala) // 2 * 2, format="yuv420p")
+            return cuadro, visible
+
+        async def recv(self):
+            # Si la pantalla lleva 2 segundos quieta se baja el ritmo para no gastar procesador.
+            quieta = time.monotonic() - self._ultimo_cambio > 2
+            self._proximo = max(self._proximo + (0.2 if quieta else 1 / FPS), time.monotonic())
+            await asyncio.sleep(self._proximo - time.monotonic())
+            cuadro, visible = await pantalla.en_hilo(self._cuadro)
+            if visible != self._visible:
+                self._visible = visible
+                al_cambiar_captura(visible)
+            cuadro.pts = int((time.monotonic() - self._inicio) * 90000)
+            cuadro.time_base = Fraction(1, 90000)
+            return cuadro
+
+    return Pista()
+
+
+# ---------------------------------------------------------------- Una conexión
+
+class Conexion:
+    def __init__(self, agente, solicitud):
+        self.agente = agente
+        self.id = solicitud["id"]
+        self.ip = solicitud["ip"]
+        self.solicitud = solicitud
+        self.nonce = secrets.token_hex(32)
+        self.canal = None
+        self.autorizada = False
+        self.reto_usado = False
+        self.cerrada = False
+        self.rechazo = None
+        self.captura_visible = True
+        self.ventana_protegida = None
+        self.ultimo_pulso = time.monotonic()
+        self.pantalla = Pantalla()
+        self.tareas = set()
+
+    def lanzar(self, corrutina):
+        """Guarda una referencia a la tarea; sin ella Python podría descartarla a medias."""
+        tarea = asyncio.create_task(corrutina)
+        self.tareas.add(tarea)
+        tarea.add_done_callback(self.tareas.discard)
+
+    async def iniciar(self):
+        from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+
+        self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in self.solicitud["ice"]]))
+        self.pista = crear_pista(self.pantalla, self.avisar_captura)
+
+        @self.pc.on("datachannel")
+        def _(canal):
+            if self.canal is not None:
+                return
+            self.canal = canal
+            canal.on("message", self.recibir)
+            canal.on("close", lambda: self.lanzar(self.cerrar("desconectado")))
+            self.enviar(t="reto", nonce=self.nonce, sal=self.agente.config["sal"], vueltas=VUELTAS_PIN)
+
+        @self.pc.on("connectionstatechange")
+        async def _():
+            if self.pc.connectionState in ("failed", "closed"):
+                await self.cerrar("se perdió la conexión")
+
+        await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
+        self.pc.addTrack(self.pista)
+        await self.pc.setLocalDescription(await self.pc.createAnswer())
+        respuesta = self.pc.localDescription.sdp
+        self.huellas = huellas(self.solicitud["oferta"], respuesta)
+        await asyncio.to_thread(self.agente.portal.pedir, "agente_responder",
+                                {"id": self.id, "respuesta": respuesta})
+        self.lanzar(self.vigilar())
+
+    async def vigilar(self):
+        """Corta si no se completa el acceso a tiempo o si el visor deja de dar señales."""
+        inicio = time.monotonic()
+        while not self.cerrada:
+            await asyncio.sleep(1)
+            ahora = time.monotonic()
+            if not self.autorizada and ahora - inicio > LIMITE_ACCESO:
+                await self.cerrar("no se completó el acceso", "rechazada")
+            elif self.autorizada and ahora - self.ultimo_pulso > LIMITE_PULSO:
+                await self.cerrar("se perdió la conexión")
+            elif self.autorizada:
+                self.revisar_permisos()
+
+    def revisar_permisos(self):
+        """Avisa cuando Windows va a ignorar los clics por haber una ventana de administrador delante."""
+        ventana = permisos.ventana_protegida()
+        if ventana == self.ventana_protegida:
+            return
+        self.ventana_protegida = ventana
+        if ventana:
+            log.warning("Windows ignora el ratón y el teclado: «%s» está abierta como administrador", ventana)
+        else:
+            log.info("el ratón y el teclado vuelven a funcionar")
+        self.avisar()
+
+    def enviar(self, **mensaje):
+        if self.canal and self.canal.readyState == "open":
+            self.canal.send(json.dumps(mensaje))
+
+    def avisar_captura(self, visible):
+        self.captura_visible = visible
+        self.avisar()
+
+    def avisar(self):
+        texto = "Conectado"
+        if not self.captura_visible:
+            texto = "Windows no deja ver la pantalla: puede estar bloqueada o mostrar un aviso de administrador"
+        elif self.ventana_protegida:
+            texto = (f"Clics bloqueados por Windows: «{self.ventana_protegida}» está abierta como administrador. "
+                     "En ese equipo, usa abrir-como-administrador.bat")
+        self.enviar(t="aviso", texto=texto)
+
+    async def rechazar(self, motivo):
+        self.rechazo = motivo  # si el visor cierra antes que nosotros, el historial conserva el motivo
+        self.enviar(t="no", motivo=motivo)
+        await asyncio.sleep(0.5)  # da tiempo a que llegue el mensaje
+        await self.cerrar(motivo, "rechazada")
+
+    async def comprobar_pin(self, firma):
+        texto = f"{self.nonce}\n{self.huellas}"
+        clave = bytes.fromhex(self.agente.config["pin"])
+        esperada = hmac.new(clave, texto.encode(), "sha256").hexdigest()
+        if self.agente.pin_bloqueado():
+            return await self.rechazar("Demasiados PIN incorrectos. Espera 15 minutos.")
+        if not hmac.compare_digest(esperada.encode(), str(firma).encode()):
+            self.agente.fallos_pin.append(time.monotonic())
+            log.warning("PIN incorrecto desde %s", self.ip)
+            return await self.rechazar("El PIN no es correcto.")
+        self.agente.fallos_pin.clear()
+        if self.agente.config.get("preguntar"):
+            self.enviar(t="espera")
+            if not await asyncio.to_thread(preguntar_permiso, self.ip):
+                return await self.rechazar("No se aceptó la conexión en el otro equipo.")
+        if self.cerrada:
+            return
+        await self.agente.activar(self)
+        self.ultimo_pulso = time.monotonic()
+        lista = await self.pantalla.en_hilo(self.pantalla.monitores)
+        self.enviar(t="listo", monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
+                                          for i, m in enumerate(lista)])
+        self.autorizada = self.pista.autorizada = True
+
+    def recibir(self, texto):
+        try:
+            m = json.loads(texto)
+            if self.autorizada and not self.cerrada:
+                self.ejecutar(m)
+            elif m["t"] == "pin" and not self.reto_usado:
+                self.reto_usado = True  # un solo intento por conexión
+                self.lanzar(self.comprobar_pin(m["firma"]))
+        except Exception:
+            log.exception("mensaje ignorado")  # un mensaje malo no debe cortar el control
+
+    def ejecutar(self, m):
+        entrada = self.agente.entrada
+        self.ultimo_pulso = time.monotonic()
+        tipo = m["t"]
+        if tipo in ("mover", "boton"):
+            area = self.pantalla.area
+            if area is None:
+                return
+            x, y = (min(1.0, max(0.0, float(m[eje]))) for eje in "xy")
+            entrada.mover(area["left"] + min(area["width"] - 1, int(x * area["width"])),
+                          area["top"] + min(area["height"] - 1, int(y * area["height"])))
+            if tipo == "boton":
+                entrada.boton(int(m["boton"]), bool(m["abajo"]))
+        elif tipo == "rueda":
+            entrada.rueda(*(min(2400, max(-2400, int(m[eje]))) for eje in ("dx", "dy")))
+        elif tipo == "tecla":
+            if m["codigo"] == "Escape" and entrada.pulsadas("Control", "Shift") and permisos.LIMITADO:
+                # El Administrador de tareas se abriría como administrador y bloquearía el control.
+                if m["abajo"]:
+                    self.enviar(t="aviso", texto="Para usar el Administrador de tareas, abre el agente de ese "
+                                                 "equipo con abrir-como-administrador.bat")
+                return
+            entrada.tecla(m["codigo"], bool(m["abajo"]))
+        elif tipo == "texto":
+            entrada.texto(str(m["texto"])[:10000])
+        elif tipo == "monitor":
+            self.pantalla.monitor = max(0, int(m["indice"]))
+        elif tipo == "soltar":
+            entrada.soltar_todo()
+
+    async def cerrar(self, detalle, estado="terminada"):
+        if self.cerrada:
+            return
+        self.cerrada = True
+        if self.rechazo:
+            detalle, estado = self.rechazo, "rechazada"
+        if self.autorizada:
+            self.agente.entrada.soltar_todo()
+        self.agente.olvidar(self)
+        await self.pc.close()
+        self.pantalla.cerrar()
+        await self.agente.informar(self.id, estado, detalle)
+
+
+def preguntar_permiso(ip):
+    # Sí/No, con icono de pregunta, siempre encima y "No" por defecto. Se cierra sola a los 30 segundos.
+    si = 6
+    return ctypes.windll.user32.MessageBoxTimeoutW(
+        None, f"Alguien quiere ver y controlar este equipo desde {ip}.\n\n¿Lo permites?",
+        "Acceso remoto", 0x4 | 0x20 | 0x100 | 0x40000 | 0x10000, 0, 30000) == si
+
+
+# ---------------------------------------------------------------- Agente
+
+class Agente:
+    def __init__(self, config):
+        from entrada import Entrada
+
+        self.config = config
+        self.portal = Portal(config)
+        self.entrada = Entrada()
+        self.conexiones = set()
+        self.activa = None
+        self.fallos_pin = []
+        self.icono = None
+        self.bucle = None
+
+    def pin_bloqueado(self):
+        limite = time.monotonic() - BLOQUEO_PIN
+        self.fallos_pin = [m for m in self.fallos_pin if m > limite]
+        return len(self.fallos_pin) >= MAX_FALLOS_PIN
+
+    async def informar(self, id_sesion, estado, detalle=""):
+        try:
+            await asyncio.to_thread(self.portal.pedir, "agente_estado",
+                                    {"id": id_sesion, "estado": estado, "detalle": detalle})
+        except Exception as error:
+            log.warning("no se pudo informar al portal: %s", error)
+
+    async def activar(self, conexion):
+        """Solo hay una conexión a la vez: la nueva, que ya demostró el PIN, reemplaza a la anterior."""
+        if self.activa:
+            await self.activa.cerrar("reemplazada por otra conexión")
+        self.activa = conexion
+        # Evita que el equipo se suspenda mientras lo están usando.
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000003)
+        log.info("conectado desde %s", conexion.ip)
+        self.mostrar(f"Conectado desde {conexion.ip}", avisar=True)
+        conexion.lanzar(self.informar(conexion.id, "activa"))
+
+    def olvidar(self, conexion):
+        self.conexiones.discard(conexion)
+        if self.activa is conexion:
+            self.activa = None
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+            log.info("desconectado")
+            self.mostrar("En espera", avisar=True)
+
+    async def atender(self, solicitud):
+        conexion = Conexion(self, solicitud)
+        self.conexiones.add(conexion)
+        try:
+            await conexion.iniciar()
+        except Exception:
+            log.exception("no se pudo atender la solicitud")
+            await conexion.cerrar("error del agente", "rechazada")
+
+    async def bucle_principal(self):
+        self.bucle = asyncio.get_running_loop()
+        self.fin = asyncio.Event()
+        threading.Thread(target=self.esperar_reemplazo, daemon=True).start()
+        espera, estado = 4, None
+        while not self.fin.is_set():
+            try:
+                datos = await asyncio.to_thread(self.portal.pedir, "agente_consultar")
+                espera = datos["esperar"]
+                nuevo = "En espera"
+                if datos["solicitud"]:
+                    if self.pin_bloqueado():
+                        await self.informar(datos["solicitud"]["id"], "rechazada",
+                                            "Demasiados PIN incorrectos. Espera 15 minutos.")
+                    elif len(self.conexiones) < 3:
+                        asyncio.create_task(self.atender(datos["solicitud"]))
+            except Exception as error:
+                log.warning("sin contacto con el portal: %s", error)
+                nuevo = "Sin contacto con el portal"
+                espera = min(60, espera * 2)
+            if nuevo != estado and not self.activa:
+                self.mostrar(nuevo)
+            estado = nuevo
+            try:
+                await asyncio.wait_for(self.fin.wait(), espera)
+            except TimeoutError:
+                pass
+        await self.cortar("agente cerrado")
+
+    def esperar_reemplazo(self):
+        cierre = kernel32.CreateEventW(None, False, False, EVENTO_CIERRE)
+        if cierre and kernel32.WaitForSingleObject(cierre, 0xFFFFFFFF) == 0:
+            log.info("otro agente toma el relevo")
+            self.bucle.call_soon_threadsafe(self.fin.set)
+
+    async def cortar(self, motivo="cortado desde este equipo"):
+        for conexion in list(self.conexiones):
+            await conexion.cerrar(motivo)
+
+    # --- Icono junto al reloj ---
+
+    def mostrar(self, texto, avisar=False):
+        if not self.icono:
+            return
+        self.icono.icon = dibujar_icono(bool(self.activa))
+        self.icono.title = f"Acceso remoto: {texto}"
+        if avisar:
+            self.icono.notify(texto, "Acceso remoto")
+
+    def ejecutar(self):
+        import pystray
+
+        def salir():
+            self.bucle.call_soon_threadsafe(self.fin.set)
+
+        def cortar():
+            asyncio.run_coroutine_threadsafe(self.cortar(), self.bucle)
+
+        self.icono = pystray.Icon("AccesoRemoto", dibujar_icono(False), "Acceso remoto", pystray.Menu(
+            pystray.MenuItem("Desconectar ahora", cortar, enabled=lambda _: bool(self.activa)),
+            pystray.MenuItem("Salir", salir)))
+
+        def trabajo():
+            try:
+                asyncio.run(self.bucle_principal())
+            except Exception:
+                log.exception("el agente se detuvo")
+            finally:
+                self.icono.stop()
+
+        def preparado(icono):
+            icono.visible = True
+            threading.Thread(target=trabajo, daemon=True).start()
+
+        self.icono.run(preparado)
+
+
+def dibujar_icono(activo):
+    from PIL import Image, ImageDraw
+    imagen = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    lapiz = ImageDraw.Draw(imagen)
+    lapiz.rounded_rectangle((4, 8, 60, 46), 6, fill="#c0392b" if activo else "#0b6b5d")
+    lapiz.rectangle((26, 46, 38, 54), fill="#8a97a3")
+    lapiz.rectangle((16, 54, 48, 58), fill="#8a97a3")
+    return imagen
+
+
+def ajustar_calidad():
+    """aiortc viene pensado para videollamadas; el texto de una pantalla necesita más datos."""
+    from aiortc.codecs import h264, vpx
+    for codec in (vpx, h264):
+        codec.DEFAULT_BITRATE = 3_000_000
+        codec.MAX_BITRATE = 8_000_000
+
+
+def mostrar_error(texto):
+    ctypes.windll.user32.MessageBoxW(None, texto, "Acceso remoto", 0x30 | 0x40000)
+
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.CreateMutexW.restype = kernel32.CreateEventW.restype = ctypes.c_void_p
+kernel32.CloseHandle.argtypes = kernel32.SetEvent.argtypes = [ctypes.c_void_p]
+kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+EVENTO_CIERRE = "Local\\AccesoRemotoCerrar"
+
+
+def ser_el_unico(reemplazar):
+    """Reserva el puesto de agente. Con reemplazar, pide antes al que esté abierto que se cierre."""
+    for _ in range(40):
+        puesto = kernel32.CreateMutexW(None, False, "Local\\AccesoRemotoAgente")
+        # Si el otro agente es de administrador, Windows niega el acceso y no se obtiene el puesto.
+        if puesto and ctypes.get_last_error() != 183:
+            return True
+        if puesto:
+            kernel32.CloseHandle(puesto)
+        if not reemplazar:
+            return False
+        evento = kernel32.CreateEventW(None, False, False, EVENTO_CIERRE)
+        if evento:
+            kernel32.SetEvent(evento)
+            kernel32.CloseHandle(evento)
+        time.sleep(0.5)
+    return False
+
+
+def main():
+    orden = sys.argv[1] if len(sys.argv) > 1 else ""
+    if orden == "configurar":
+        return configurar()
+    if orden == "quitar":
+        return quitar()
+    if not CONFIG.exists():
+        return mostrar_error("Este usuario de Windows todavía no tiene el agente configurado. Abre instalar.bat.")
+    if not ser_el_unico(orden == "reemplazar"):
+        return mostrar_error("El agente ya está abierto. Busca su icono junto al reloj; puede estar dentro de la flecha ^.")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[logging.handlers.RotatingFileHandler(CARPETA / "agente.log", maxBytes=500_000,
+                                                       backupCount=1, encoding="utf-8")])
+    logging.getLogger("aioice").setLevel(logging.WARNING)
+    ajustar_calidad()
+    log.info("agente abierto (%s)", "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
+    Agente(json.loads(CONFIG.read_text(encoding="utf-8"))).ejecutar()
+
+
+if __name__ == "__main__":
+    main()
