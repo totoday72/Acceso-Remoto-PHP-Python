@@ -1,0 +1,146 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/privado/lib.php';
+
+exigir_https();
+iniciar_sesion_php();
+if (!hay_usuario()) {
+    header('Location: instalar.php');
+    exit;
+}
+
+$error = '';
+$vinculo = null;
+$accion = campo('accion');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    exigir_csrf();
+
+    if ($accion === 'entrar') {
+        $fila = consultar('SELECT * FROM usuarios WHERE nombre = ?', [trim(campo('usuario'))])->fetch();
+        if (bloqueado()) {
+            $error = 'Demasiados intentos. Espera 15 minutos.';
+        } else {
+            // Se comprueba siempre un hash para no revelar si el usuario existe.
+            $hash = $fila['clave'] ?? password_hash('relleno', PASSWORD_DEFAULT);
+            $clave_ok = password_verify(campo('clave'), $hash);
+            $paso = $fila ? totp_verificar($fila['totp'], campo('codigo'), (int) $fila['totp_ultimo']) : 0;
+            // El UPDATE condicionado evita que dos peticiones usen a la vez el mismo código.
+            if ($fila && $clave_ok && $paso && consultar(
+                'UPDATE usuarios SET totp_ultimo = ? WHERE id = ? AND totp_ultimo < ?',
+                [$paso, $fila['id'], $paso]
+            )->rowCount() === 1) {
+                session_regenerate_id(true);
+                $_SESSION['usuario'] = (int) $fila['id'];
+                $_SESSION['csrf'] = bin2hex(random_bytes(32));
+                header('Location: index.php');
+                exit;
+            }
+            anotar_fallo();
+            $error = 'Los datos no son correctos. Si ya usaste ese código, espera al siguiente.';
+        }
+    } else {
+        exigir_usuario();
+        if ($accion === 'salir') {
+            $_SESSION = [];
+            session_destroy();
+            header('Location: index.php');
+            exit;
+        }
+        if ($accion === 'agregar' && trim(campo('nombre')) !== '') {
+            $token = bin2hex(random_bytes(32));
+            $nombre = substr(trim(campo('nombre')), 0, 80);
+            consultar(
+                'INSERT INTO equipos (nombre, token, creado) VALUES (?, ?, ?)',
+                [$nombre, hash('sha256', $token), time()]
+            );
+            $vinculo = ['nombre' => $nombre, 'codigo' => bd()->lastInsertId() . '.' . $token];
+        }
+        if ($accion === 'quitar') {
+            consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
+            header('Location: index.php');
+            exit;
+        }
+    }
+}
+
+if (empty($_SESSION['usuario'])) {
+    cabecera('Entrar', 'centrada'); ?>
+<main class="tarjeta">
+  <h1>Acceso remoto</h1>
+  <?php if ($error): ?><p class="aviso error" role="alert"><?= h($error) ?></p><?php endif ?>
+  <form method="post">
+    <?= campo_csrf() ?><input type="hidden" name="accion" value="entrar">
+    <label>Usuario <input name="usuario" autocomplete="username" required autofocus></label>
+    <label>Contraseña <input type="password" name="clave" autocomplete="current-password" required></label>
+    <label>Código de 6 números
+      <input name="codigo" inputmode="numeric" maxlength="7" autocomplete="one-time-code" required></label>
+    <button class="principal">Entrar</button>
+  </form>
+</main>
+</body></html>
+<?php
+    exit;
+}
+
+$equipos = consultar('SELECT * FROM equipos ORDER BY nombre')->fetchAll();
+$historial = consultar('SELECT s.*, e.nombre FROM sesiones s JOIN equipos e ON e.id = s.equipo_id
+    ORDER BY s.creado DESC LIMIT 15')->fetchAll();
+$estados = ['pendiente' => 'Sin respuesta', 'tomada' => 'Sin respuesta', 'respondida' => 'Sin confirmar',
+    'activa' => 'Conectada', 'rechazada' => 'Rechazada', 'terminada' => 'Terminada'];
+
+cabecera('Mis equipos'); ?>
+<header class="barra">
+  <h1>Mis equipos</h1>
+  <form method="post"><?= campo_csrf() ?><input type="hidden" name="accion" value="salir">
+    <button>Salir</button></form>
+</header>
+<main class="pagina" id="panel">
+  <?php if ($vinculo): ?>
+  <section class="aviso">
+    <h2>Código de «<?= h($vinculo['nombre']) ?>»</h2>
+    <p>Pégalo en ese equipo cuando el instalador lo pida. No se vuelve a mostrar.</p>
+    <p class="codigo"><?= h($vinculo['codigo']) ?></p>
+  </section>
+  <?php endif ?>
+
+  <?php if (!$equipos): ?>
+  <p>Todavía no hay equipos. Agrega el primero aquí abajo.</p>
+  <?php endif ?>
+  <ul class="equipos">
+    <?php foreach ($equipos as $equipo): ?>
+    <li data-equipo="<?= (int) $equipo['id'] ?>">
+      <span class="nombre"><?= h($equipo['nombre']) ?></span>
+      <span class="estado">Comprobando…</span>
+      <a class="boton principal" href="ver.php?id=<?= (int) $equipo['id'] ?>">Conectar</a>
+      <details><summary>Quitar</summary>
+        <form method="post"><?= campo_csrf() ?>
+          <input type="hidden" name="accion" value="quitar">
+          <input type="hidden" name="id" value="<?= (int) $equipo['id'] ?>">
+          <button class="peligro">Sí, quitar este equipo</button></form>
+      </details>
+    </li>
+    <?php endforeach ?>
+  </ul>
+
+  <form method="post" class="linea"><?= campo_csrf() ?>
+    <input type="hidden" name="accion" value="agregar">
+    <label>Agregar equipo <input name="nombre" maxlength="80" placeholder="Laptop de la sala" required></label>
+    <button>Obtener código</button>
+  </form>
+
+  <?php if ($historial): ?>
+  <h2>Últimas conexiones</h2>
+  <div class="desplazable"><table>
+    <thead><tr><th>Fecha</th><th>Equipo</th><th>Desde</th><th>Resultado</th></tr></thead>
+    <tbody>
+    <?php foreach ($historial as $s): ?>
+      <tr><td><time data-momento="<?= (int) $s['creado'] ?>"><?= h(gmdate('Y-m-d H:i', (int) $s['creado'])) ?> UTC</time></td>
+        <td><?= h($s['nombre']) ?></td><td><?= h($s['ip']) ?></td>
+        <td><?= h($estados[$s['estado']] ?? $s['estado']) ?><?= $s['detalle'] !== '' ? ': ' . h($s['detalle']) : '' ?></td></tr>
+    <?php endforeach ?>
+    </tbody></table></div>
+  <?php endif ?>
+</main>
+<script src="estatico/panel.js"></script>
+</body></html>

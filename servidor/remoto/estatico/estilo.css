@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light dark;
+  --fondo: light-dark(#f4f6f8, #12171c);
+  --panel: light-dark(#ffffff, #1b2229);
+  --texto: light-dark(#17212b, #e6ebf0);
+  --suave: light-dark(#566573, #9aa8b5);
+  --borde: light-dark(#d5dce2, #323d47);
+  --acento: light-dark(#0b6b5d, #3fb8a3);
+  --sobre-acento: light-dark(#ffffff, #0b1a17);
+  --peligro: light-dark(#a93226, #f1948a);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+h1 { font-size: 1.35rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
+small { color: var(--suave); font-weight: 400; display: block; }
+.centrada { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.tarjeta { width: min(26rem, 100%); background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 1.5rem; }
+.tarjeta form, form.tarjeta { display: grid; gap: 1rem; }
+.tarjeta h1 { margin-bottom: 1rem; }
+label { font-weight: 600; }
+input, select { width: 100%; font: inherit; font-weight: 400; color: inherit; background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: .5rem .65rem; margin-top: .25rem; }
+button, .boton { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 6px; padding: .45rem .9rem; cursor: pointer; text-decoration: none; display: inline-block; white-space: nowrap; }
+button:hover, .boton:hover { border-color: var(--acento); }
+button:disabled { opacity: .55; cursor: default; }
+.principal { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); font-weight: 600; }
+.peligro { color: var(--peligro); border-color: var(--peligro); }
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.aviso { background: var(--panel); border: 1px solid var(--acento); border-radius: 8px; padding: .8rem 1rem; margin: 0 0 1rem; }
+.aviso h2 { margin-top: 0; }
+.aviso.error { border-color: var(--peligro); color: var(--peligro); }
+.codigo { font-family: Consolas, monospace; background: var(--fondo); border: 1px solid var(--borde); border-radius: 6px; padding: .6rem .8rem; overflow-wrap: anywhere; user-select: all; margin: 0; }
+.barra { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .75rem 1.25rem; background: var(--panel); border-bottom: 1px solid var(--borde); }
+.barra h1 { flex: 1; }
+.pagina { max-width: 56rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+.equipos { list-style: none; padding: 0; margin: 0 0 1.5rem; }
+.equipos li { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: .8rem 1rem; margin-bottom: .6rem; }
+.equipos .nombre { font-weight: 600; overflow-wrap: anywhere; }
+.equipos .estado { color: var(--suave); flex: 1; }
+.equipos .en-linea .estado { color: var(--acento); font-weight: 600; }
+summary { cursor: pointer; color: var(--suave); }
+.linea { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; }
+.linea label { flex: 1 1 16rem; }
+.desplazable { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--borde); }
+th { color: var(--suave); font-weight: 600; }
+.visor { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.visor .barra { padding: .5rem .75rem; }
+#estado { flex: 1; color: var(--suave); }
+.acciones { display: flex; gap: .5rem; flex-wrap: wrap; }
+.acciones select { width: auto; margin: 0; }
+.lienzo { flex: 1; min-height: 0; display: grid; place-items: center; background: #000; }
+.lienzo .tarjeta { margin: 1rem; }
+#pantalla { width: 100%; height: 100%; min-height: 0; object-fit: contain; outline: none; touch-action: none; }

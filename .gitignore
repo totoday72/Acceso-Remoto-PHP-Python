@@ -1,0 +1,10 @@
+# Configuración y datos de cada instalación: no deben subirse nunca
+servidor/remoto/privado/config.php
+*.sqlite
+*.sqlite-*
+
+# Agente
+agente/entorno/
+agente/rendimiento.txt
+__pycache__/
+*.log

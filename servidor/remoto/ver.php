@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/privado/lib.php';
+
+exigir_https();
+iniciar_sesion_php();
+exigir_usuario();
+$equipo = consultar('SELECT id, nombre FROM equipos WHERE id = ?', [(int) ($_GET['id'] ?? 0)])->fetch();
+if (!$equipo) {
+    header('Location: index.php');
+    exit;
+}
+cabecera($equipo['nombre'], 'visor'); ?>
+<header class="barra" id="visor" data-equipo="<?= (int) $equipo['id'] ?>" data-csrf="<?= h($_SESSION['csrf']) ?>">
+  <a class="boton" href="index.php">Volver</a>
+  <strong><?= h($equipo['nombre']) ?></strong>
+  <span id="estado" role="status"></span>
+  <span class="acciones" id="acciones" hidden>
+    <select id="monitor" aria-label="Monitor" hidden></select>
+    <button id="pegar" title="Escribe en el otro equipo el texto que tienes copiado aquí">Escribir lo copiado</button>
+    <button id="tareas">Administrador de tareas</button>
+    <button id="completa">Pantalla completa</button>
+    <button id="cortar" class="peligro">Desconectar</button>
+  </span>
+</header>
+<main class="lienzo">
+  <video id="pantalla" autoplay playsinline muted tabindex="0" hidden></video>
+  <form class="tarjeta" id="acceso">
+    <label>PIN de este equipo <small>el que elegiste al instalar el agente</small>
+      <input type="password" id="pin" autocomplete="off" required autofocus></label>
+    <button class="principal" id="conectar">Conectar</button>
+    <p class="aviso error" id="error" role="alert" hidden></p>
+  </form>
+</main>
+<script src="estatico/visor.js"></script>
+</body></html>

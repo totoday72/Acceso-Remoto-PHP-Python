@@ -1,0 +1,131 @@
+<?php
+// Mensajería entre el navegador y el agente. Solo intercambia la "oferta" y la "respuesta" de WebRTC:
+// la imagen, el ratón y el teclado van cifrados directamente entre los dos equipos.
+declare(strict_types=1);
+require __DIR__ . '/privado/lib.php';
+
+exigir_https(true);
+$accion = $_GET['a'] ?? '';
+$es_post = $_SERVER['REQUEST_METHOD'] === 'POST';
+
+function agente_actual(): int
+{
+    $id = (int) ($_SERVER['HTTP_X_EQUIPO'] ?? 0);
+    $token = (string) ($_SERVER['HTTP_X_TOKEN'] ?? '');
+    $fila = consultar('SELECT token, visto FROM equipos WHERE id = ?', [$id])->fetch();
+    if (!$fila || !hash_equals($fila['token'], hash('sha256', $token))) {
+        responder(['error' => 'Equipo no autorizado'], 401);
+    }
+    if (time() - (int) $fila['visto'] >= 15) {
+        consultar('UPDATE equipos SET visto = ? WHERE id = ?', [time(), $id]);
+    }
+    return $id;
+}
+
+function texto($valor, int $maximo): string
+{
+    if (!is_string($valor) || $valor === '' || strlen($valor) > $maximo) {
+        responder(['error' => 'Petición no válida'], 400);
+    }
+    return $valor;
+}
+
+// ----- Peticiones del agente -----
+
+if ($accion === 'agente_consultar' && $es_post) {
+    $id = agente_actual();
+    $respuesta = ['esperar' => max(2, (int) config('segundos_consulta')), 'solicitud' => null];
+    $fila = consultar(
+        "SELECT id, oferta, ip FROM sesiones WHERE equipo_id = ? AND estado = 'pendiente' AND creado > ?
+         ORDER BY creado DESC LIMIT 1",
+        [$id, time() - VIDA_SOLICITUD]
+    )->fetch();
+    if ($fila && consultar(
+        "UPDATE sesiones SET estado = 'tomada', oferta = NULL WHERE id = ? AND estado = 'pendiente'",
+        [$fila['id']]
+    )->rowCount() === 1) {
+        $fila['ice'] = config('servidores_ice');
+        $respuesta['solicitud'] = $fila;
+    }
+    responder($respuesta);
+}
+
+if ($accion === 'agente_responder' && $es_post) {
+    $id = agente_actual();
+    $datos = cuerpo_json();
+    $hecho = consultar(
+        "UPDATE sesiones SET estado = 'respondida', respuesta = ? WHERE id = ? AND equipo_id = ? AND estado = 'tomada'",
+        [texto($datos['respuesta'] ?? null, 100000), texto($datos['id'] ?? null, 64), $id]
+    )->rowCount();
+    responder(['ok' => $hecho === 1]);
+}
+
+if ($accion === 'agente_estado' && $es_post) {
+    $id = agente_actual();
+    $datos = cuerpo_json();
+    $estado = texto($datos['estado'] ?? null, 20);
+    if (!in_array($estado, ['activa', 'rechazada', 'terminada'], true)) {
+        responder(['error' => 'Petición no válida'], 400);
+    }
+    $detalle = is_string($datos['detalle'] ?? null) ? substr($datos['detalle'], 0, 200) : '';
+    consultar(
+        'UPDATE sesiones SET estado = ?, detalle = ? WHERE id = ? AND equipo_id = ?',
+        [$estado, $detalle, texto($datos['id'] ?? null, 64), $id]
+    );
+    responder(['ok' => true]);
+}
+
+// ----- Peticiones del navegador -----
+
+iniciar_sesion_php();
+exigir_usuario(true);
+$sesion_csrf = $_SESSION['csrf'];
+session_write_close(); // libera el archivo de sesión para no bloquear otras peticiones
+
+if ($accion === 'equipos') {
+    $limite = max(2, (int) config('segundos_consulta')) + 30;
+    $lista = [];
+    foreach (consultar('SELECT id, visto FROM equipos') as $fila) {
+        $lista[] = ['id' => (int) $fila['id'], 'visto' => (int) $fila['visto'],
+            'conectado' => time() - (int) $fila['visto'] < $limite];
+    }
+    responder(['equipos' => $lista]);
+}
+
+if ($accion === 'ice') {
+    responder(['ice' => config('servidores_ice')]);
+}
+
+if ($accion === 'solicitar' && $es_post) {
+    if (!hash_equals($sesion_csrf, (string) ($_SERVER['HTTP_X_CSRF'] ?? ''))) {
+        responder(['error' => 'La página caducó. Recárgala.'], 403);
+    }
+    $datos = cuerpo_json();
+    $equipo = (int) ($datos['equipo'] ?? 0);
+    if (!consultar('SELECT 1 FROM equipos WHERE id = ?', [$equipo])->fetchColumn()) {
+        responder(['error' => 'Ese equipo ya no existe'], 404);
+    }
+    $id = bin2hex(random_bytes(16));
+    // Una solicitud nueva reemplaza a la que siguiera esperando, y se conservan 90 días de historial.
+    consultar("UPDATE sesiones SET estado = 'terminada', oferta = NULL, detalle = 'reemplazada'
+        WHERE equipo_id = ? AND estado = 'pendiente'", [$equipo]);
+    consultar('DELETE FROM sesiones WHERE creado < ?', [time() - 90 * 86400]);
+    consultar(
+        "INSERT INTO sesiones (id, equipo_id, estado, oferta, ip, creado) VALUES (?, ?, 'pendiente', ?, ?, ?)",
+        [$id, $equipo, texto($datos['oferta'] ?? null, 100000), ip(), time()]
+    );
+    responder(['id' => $id]);
+}
+
+if ($accion === 'respuesta') {
+    $fila = consultar(
+        'SELECT estado, respuesta, detalle FROM sesiones WHERE id = ?',
+        [is_string($_GET['id'] ?? null) ? $_GET['id'] : '']
+    )->fetch();
+    if (!$fila) {
+        responder(['error' => 'Esa conexión ya no existe'], 404);
+    }
+    responder($fila);
+}
+
+responder(['error' => 'Acción desconocida'], 404);

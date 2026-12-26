@@ -1,0 +1,260 @@
+<?php
+declare(strict_types=1);
+
+const MAX_FALLOS_IP = 5;        // intentos fallidos por IP
+const MAX_FALLOS_TOTAL = 30;    // intentos fallidos entre todas las IP
+const VENTANA_FALLOS = 900;     // en 15 minutos
+const VIDA_SOLICITUD = 60;      // segundos que una solicitud espera al equipo
+
+function config(string $clave)
+{
+    static $config = null;
+    if ($config === null) {
+        $config = require __DIR__ . '/config.php';
+    }
+    return $config[$clave] ?? null;
+}
+
+function es_local(): bool
+{
+    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        && preg_match('/^(localhost|127\.0\.0\.1)(:\d+)?$/', $_SERVER['HTTP_HOST'] ?? '') === 1;
+}
+
+function es_https(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    return config('confiar_en_proxy_https')
+        && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+}
+
+function cabeceras_seguras(): void
+{
+    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; "
+        . "img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; form-action 'self'; "
+        . "base-uri 'none'; frame-ancestors 'none'");
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
+}
+
+/** Corta la petición si no va cifrada. Solo se permite HTTP en el propio equipo, para pruebas. */
+function exigir_https(bool $api = false): void
+{
+    cabeceras_seguras();
+    if (es_https()) {
+        header('Strict-Transport-Security: max-age=31536000');
+        return;
+    }
+    if (es_local()) {
+        return;
+    }
+    if ($api) {
+        responder(['error' => 'Se requiere HTTPS'], 403);
+    }
+    http_response_code(403);
+    exit('Este portal solo funciona con HTTPS. Activa el certificado SSL gratuito en el panel de tu hosting '
+        . 'y entra con https://');
+}
+
+function bd(): PDO
+{
+    static $pdo = null;
+    if ($pdo !== null) {
+        return $pdo;
+    }
+    $clave = (string) config('clave_instalacion');
+    if (strlen($clave) < 16) {
+        http_response_code(500);
+        exit('Falta configurar "clave_instalacion" (16 caracteres o más) en privado/config.php');
+    }
+    // El nombre sale de la clave para que no se pueda adivinar si el servidor ignora .htaccess.
+    $nombre = 'datos-' . substr(hash_hmac('sha256', 'base-de-datos', $clave), 0, 32) . '.sqlite';
+    $pdo = new PDO('sqlite:' . rtrim((string) config('carpeta_datos'), '/') . '/' . $nombre);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 1) {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY, nombre TEXT UNIQUE NOT NULL, clave TEXT NOT NULL,
+                totp TEXT NOT NULL, totp_ultimo INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS equipos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, token TEXT NOT NULL,
+                visto INTEGER NOT NULL DEFAULT 0, creado INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS sesiones (
+                id TEXT PRIMARY KEY,
+                equipo_id INTEGER NOT NULL REFERENCES equipos(id) ON DELETE CASCADE,
+                estado TEXT NOT NULL, oferta TEXT, respuesta TEXT,
+                ip TEXT NOT NULL, creado INTEGER NOT NULL, detalle TEXT NOT NULL DEFAULT \'\');
+            CREATE INDEX IF NOT EXISTS sesiones_equipo ON sesiones (equipo_id, estado);
+            CREATE TABLE IF NOT EXISTS fallos (ip TEXT NOT NULL, momento INTEGER NOT NULL);
+            PRAGMA user_version = 1;');
+    }
+    return $pdo;
+}
+
+function consultar(string $sql, array $valores = []): PDOStatement
+{
+    $consulta = bd()->prepare($sql);
+    $consulta->execute($valores);
+    return $consulta;
+}
+
+function hay_usuario(): bool
+{
+    return (bool) consultar('SELECT COUNT(*) FROM usuarios')->fetchColumn();
+}
+
+function iniciar_sesion_php(): void
+{
+    session_name('remoto');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/',
+        'secure' => es_https(),
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
+    ini_set('session.use_strict_mode', '1');
+    session_start();
+    if (isset($_SESSION['usuario']) && time() - ($_SESSION['actividad'] ?? 0) > 3600) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
+    $_SESSION['actividad'] = time();
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+}
+
+function exigir_usuario(bool $api = false): void
+{
+    if (!empty($_SESSION['usuario'])) {
+        return;
+    }
+    if ($api) {
+        responder(['error' => 'Tu sesión terminó. Vuelve a entrar.'], 401);
+    }
+    header('Location: index.php');
+    exit;
+}
+
+function exigir_csrf(): void
+{
+    $enviado = $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF'] ?? '';
+    if (!is_string($enviado) || !hash_equals($_SESSION['csrf'], $enviado)) {
+        http_response_code(403);
+        exit('La página caducó. Vuelve atrás y recárgala.');
+    }
+}
+
+function campo(string $nombre): string
+{
+    $valor = $_POST[$nombre] ?? '';
+    return is_string($valor) ? $valor : '';
+}
+
+function h(string $texto): string
+{
+    return htmlspecialchars($texto, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function responder(array $datos, int $codigo = 200): void
+{
+    http_response_code($codigo);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+/** Lee el cuerpo JSON de la petición, con un tope de tamaño. */
+function cuerpo_json(): array
+{
+    $texto = file_get_contents('php://input', false, null, 0, 200001);
+    $datos = strlen((string) $texto) <= 200000 ? json_decode((string) $texto, true) : null;
+    if (!is_array($datos)) {
+        responder(['error' => 'Petición no válida'], 400);
+    }
+    return $datos;
+}
+
+function ip(): string
+{
+    return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+}
+
+function bloqueado(): bool
+{
+    consultar('DELETE FROM fallos WHERE momento < ?', [time() - VENTANA_FALLOS]);
+    return consultar('SELECT COUNT(*) FROM fallos WHERE ip = ?', [ip()])->fetchColumn() >= MAX_FALLOS_IP
+        || consultar('SELECT COUNT(*) FROM fallos')->fetchColumn() >= MAX_FALLOS_TOTAL;
+}
+
+function anotar_fallo(): void
+{
+    consultar('INSERT INTO fallos (ip, momento) VALUES (?, ?)', [ip(), time()]);
+}
+
+// --- Verificación en dos pasos (TOTP, RFC 6238) ---
+
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function totp_secreto(): string
+{
+    $secreto = '';
+    for ($i = 0; $i < 32; $i++) {
+        $secreto .= BASE32[random_int(0, 31)];
+    }
+    return $secreto;
+}
+
+function totp_codigo(string $secreto, int $paso): string
+{
+    $bits = '';
+    foreach (str_split($secreto) as $letra) {
+        $bits .= str_pad(decbin((int) strpos(BASE32, $letra)), 5, '0', STR_PAD_LEFT);
+    }
+    $clave = '';
+    foreach (str_split($bits, 8) as $octeto) {
+        if (strlen($octeto) === 8) {
+            $clave .= chr((int) bindec($octeto));
+        }
+    }
+    $hash = hash_hmac('sha1', pack('J', $paso), $clave, true);
+    $inicio = ord($hash[19]) & 15;
+    $numero = unpack('N', substr($hash, $inicio, 4))[1] & 0x7fffffff;
+    return str_pad((string) ($numero % 1000000), 6, '0', STR_PAD_LEFT);
+}
+
+/** Devuelve el paso de tiempo que coincide, o 0. Un paso ya usado no vuelve a servir. */
+function totp_verificar(string $secreto, string $codigo, int $ultimo = 0): int
+{
+    $codigo = preg_replace('/\s+/', '', $codigo);
+    $actual = intdiv(time(), 30);
+    foreach ([$actual, $actual - 1, $actual + 1] as $paso) {
+        if ($paso > $ultimo && hash_equals(totp_codigo($secreto, $paso), (string) $codigo)) {
+            return $paso;
+        }
+    }
+    return 0;
+}
+
+// --- Páginas ---
+
+function cabecera(string $titulo, string $clase = ''): void
+{
+    echo '<!doctype html><html lang="es"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta name="robots" content="noindex"><title>', h($titulo), '</title>',
+        '<link rel="stylesheet" href="estatico/estilo.css"></head><body class="', h($clase), '">';
+}
+
+function campo_csrf(): string
+{
+    return '<input type="hidden" name="csrf" value="' . h($_SESSION['csrf']) . '">';
+}

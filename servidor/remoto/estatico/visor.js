@@ -1,0 +1,247 @@
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const { equipo, csrf } = $('visor').dataset;
+const video = $('pantalla');
+
+let pc = null;
+let canal = null;
+let listo = false;
+let intento = 0; // cambia en cada conexión para descartar lo que llegue de una anterior
+let pulso = null;
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const hex = (b) => [...new Uint8Array(b)].map((n) => n.toString(16).padStart(2, '0')).join('');
+const deHex = (s) => Uint8Array.from(s.match(/../g), (n) => parseInt(n, 16));
+
+function enviar(mensaje) {
+  if (listo && canal?.readyState === 'open') canal.send(JSON.stringify(mensaje));
+}
+
+async function api(accion, cuerpo) {
+  const r = await fetch(`api.php?a=${accion}`, cuerpo && {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF': csrf },
+    body: JSON.stringify(cuerpo),
+  });
+  const datos = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(datos.error || `El servidor respondió con el error ${r.status}`);
+  return datos;
+}
+
+function terminar(motivo) {
+  intento++;
+  listo = false;
+  clearInterval(pulso);
+  pc?.close();
+  pc = canal = null;
+  video.srcObject = null;
+  video.hidden = $('acciones').hidden = true;
+  $('acceso').hidden = false;
+  $('conectar').disabled = false;
+  $('estado').textContent = '';
+  $('error').textContent = motivo || '';
+  $('error').hidden = !motivo;
+  if (document.fullscreenElement) document.exitFullscreen();
+  $('pin').focus();
+}
+
+// --- PIN ---
+// El PIN nunca se envía. Se demuestra que se conoce firmando con él un reto del agente junto con las
+// huellas de cifrado de ambos lados, así la prueba solo vale para esta conexión.
+
+function huellas(...sdps) {
+  const lineas = sdps.flatMap((s) => s.match(/^a=fingerprint:.*$/gm) || []).map((l) => l.trim().toLowerCase());
+  return [...new Set(lineas)].sort().join('\n');
+}
+
+async function firmarReto(pin, reto, oferta, respuesta) {
+  const codificar = (t) => new TextEncoder().encode(t);
+  const base = await crypto.subtle.importKey('raw', codificar(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: deHex(reto.sal), iterations: reto.vueltas }, base, 256);
+  const clave = await crypto.subtle.importKey('raw', bits, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const texto = `${reto.nonce}\n${huellas(oferta, respuesta)}`;
+  return hex(await crypto.subtle.sign('HMAC', clave, codificar(texto)));
+}
+
+// --- Conexión ---
+
+async function conectar(pin) {
+  const yo = ++intento;
+  const vigente = () => yo === intento;
+  $('error').hidden = true;
+  $('conectar').disabled = true;
+  $('estado').textContent = 'Preparando la conexión…';
+
+  const { ice } = await api('ice');
+  if (!vigente()) return;
+  // Se firman los textos tal como viajaron: el navegador cambia los suyos al procesarlos.
+  let oferta = '';
+  let respuesta = '';
+  const conexion = pc = new RTCPeerConnection({ iceServers: ice });
+  const receptor = pc.addTransceiver('video', { direction: 'recvonly' }).receiver;
+  if ('jitterBufferTarget' in receptor) receptor.jitterBufferTarget = 0;
+  pc.ontrack = (e) => { video.srcObject = new MediaStream([e.track]); };
+  pc.onconnectionstatechange = () => {
+    if (!vigente()) return;
+    if (conexion.connectionState === 'failed') {
+      terminar('No se pudo mantener la conexión directa entre los dos equipos. Si pasa siempre desde esta red, '
+        + 'hace falta un servidor TURN (mira el LEEME).');
+    }
+  };
+
+  canal = pc.createDataChannel('control');
+  canal.onclose = () => { if (vigente()) terminar('Se cerró la conexión.'); };
+  canal.onmessage = async (e) => {
+    const m = JSON.parse(e.data);
+    if (!vigente()) return;
+    if (m.t === 'reto') {
+      $('estado').textContent = 'Comprobando el PIN…';
+      const firma = await firmarReto(pin, m, oferta, respuesta);
+      if (vigente()) canal.send(JSON.stringify({ t: 'pin', firma }));
+    } else if (m.t === 'espera') {
+      $('estado').textContent = 'Esperando a que acepten en el otro equipo…';
+    } else if (m.t === 'no') {
+      terminar(m.motivo);
+    } else if (m.t === 'listo') {
+      empezar(m.monitores);
+    } else if (m.t === 'aviso') {
+      $('estado').textContent = m.texto;
+    }
+  };
+
+  await pc.setLocalDescription();
+  // Se manda todo en un solo mensaje, así que se espera a tener las rutas de red (3 s como mucho).
+  const limiteRed = Date.now() + 3000;
+  while (conexion.iceGatheringState !== 'complete' && Date.now() < limiteRed) await esperar(50);
+  if (!vigente()) return;
+
+  oferta = conexion.localDescription.sdp;
+  const { id } = await api('solicitar', { equipo: Number(equipo), oferta });
+  if (!vigente()) return;
+  $('estado').textContent = 'Llamando al equipo…';
+
+  const limite = Date.now() + 45000;
+  while (Date.now() < limite) {
+    await esperar(1000);
+    if (!vigente()) return;
+    const r = await api(`respuesta&id=${id}`);
+    if (!vigente()) return;
+    if (r.respuesta) {
+      $('estado').textContent = 'Conectando…';
+      respuesta = r.respuesta;
+      await conexion.setRemoteDescription({ type: 'answer', sdp: respuesta });
+      await esperar(30000);
+      if (vigente() && conexion.connectionState !== 'connected') {
+        terminar('Los dos equipos no lograron encontrarse. Puede que una de las redes necesite un servidor TURN.');
+      }
+      return;
+    }
+    if (r.estado === 'rechazada' || r.estado === 'terminada') throw new Error(r.detalle || 'El equipo rechazó la conexión.');
+  }
+  throw new Error('El equipo no respondió. Comprueba que esté encendido y con el agente abierto.');
+}
+
+function empezar(monitores) {
+  listo = true;
+  $('pin').value = '';
+  $('estado').textContent = 'Conectado';
+  $('acceso').hidden = true;
+  video.hidden = $('acciones').hidden = false;
+  $('monitor').replaceChildren(...monitores.map((nombre, i) => new Option(nombre, i)));
+  $('monitor').hidden = monitores.length < 2;
+  pulso = setInterval(() => enviar({ t: 'pulso' }), 3000);
+  video.play().catch(() => {});
+  video.focus();
+}
+
+$('acceso').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const n = intento + 1;
+  conectar($('pin').value).catch((error) => { if (n === intento) terminar(error.message); });
+});
+
+// --- Ratón ---
+
+/** Convierte la posición del ratón a una fracción (0 a 1) de la pantalla remota, sin las franjas negras. */
+function posicion(e) {
+  const caja = video.getBoundingClientRect();
+  const escala = Math.min(caja.width / video.videoWidth, caja.height / video.videoHeight);
+  const ancho = video.videoWidth * escala;
+  const alto = video.videoHeight * escala;
+  const x = (e.clientX - caja.left - (caja.width - ancho) / 2) / ancho;
+  const y = (e.clientY - caja.top - (caja.height - alto) / 2) / alto;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+}
+
+let ultimoMovimiento = null;
+video.addEventListener('pointermove', (e) => {
+  const p = posicion(e);
+  if (!p) return;
+  if (!ultimoMovimiento) {
+    requestAnimationFrame(() => {
+      if (ultimoMovimiento) enviar({ t: 'mover', ...ultimoMovimiento });
+      ultimoMovimiento = null;
+    });
+  }
+  ultimoMovimiento = p;
+});
+
+function boton(e, abajo) {
+  e.preventDefault();
+  const p = posicion(e);
+  if (!p) return;
+  ultimoMovimiento = null;
+  enviar({ t: 'boton', boton: e.button, abajo, ...p });
+}
+// Con el ratón, pulsar un segundo botón sin soltar el primero solo genera eventos "mouse", no "pointer".
+video.addEventListener('mousedown', (e) => { video.focus(); boton(e, true); });
+video.addEventListener('mouseup', (e) => boton(e, false));
+video.addEventListener('pointerdown', (e) => video.setPointerCapture(e.pointerId));
+video.addEventListener('contextmenu', (e) => e.preventDefault());
+video.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const unidad = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1.2;
+  enviar({ t: 'rueda', dx: Math.round(e.deltaX * unidad), dy: Math.round(-e.deltaY * unidad) });
+}, { passive: false });
+
+// --- Teclado ---
+// Se envía la tecla física, no la letra: el equipo remoto la interpreta con su propia distribución,
+// y así funcionan las tildes, la ñ y AltGr.
+
+video.addEventListener('keydown', (e) => { e.preventDefault(); enviar({ t: 'tecla', codigo: e.code, abajo: true }); });
+video.addEventListener('keyup', (e) => { e.preventDefault(); enviar({ t: 'tecla', codigo: e.code, abajo: false }); });
+video.addEventListener('blur', () => enviar({ t: 'soltar' }));
+window.addEventListener('blur', () => enviar({ t: 'soltar' }));
+
+// --- Botones ---
+
+$('monitor').addEventListener('change', (e) => { enviar({ t: 'monitor', indice: Number(e.target.value) }); video.focus(); });
+$('tareas').addEventListener('click', () => {
+  const teclas = ['ControlLeft', 'ShiftLeft', 'Escape'];
+  for (const codigo of teclas) enviar({ t: 'tecla', codigo, abajo: true });
+  for (const codigo of teclas.reverse()) enviar({ t: 'tecla', codigo, abajo: false });
+  video.focus();
+});
+$('pegar').addEventListener('click', async () => {
+  try {
+    const texto = await navigator.clipboard.readText();
+    if (texto.length > 10000) $('estado').textContent = 'El texto es muy largo: el máximo son 10 000 caracteres.';
+    else if (texto) enviar({ t: 'texto', texto });
+  } catch {
+    $('estado').textContent = 'El navegador no dio permiso para leer lo copiado.';
+  }
+  video.focus();
+});
+$('completa').addEventListener('click', async () => {
+  try {
+    await document.querySelector('.lienzo').requestFullscreen();
+    // Solo en pantalla completa el navegador deja capturar Alt+Tab, Ctrl+W o la tecla Windows.
+    await navigator.keyboard?.lock?.();
+  } catch { /* el navegador no lo permite */ }
+  video.focus();
+});
+$('cortar').addEventListener('click', () => terminar());
+window.addEventListener('pagehide', () => pc?.close());
