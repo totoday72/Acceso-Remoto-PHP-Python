@@ -16,27 +16,30 @@ $usuario = trim(campo('usuario'));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exigir_csrf();
-    if (bloqueado()) {
+    if (!tomar_intento()) {
         $error = 'Demasiados intentos. Espera 15 minutos.';
     } elseif (!hash_equals((string) config('clave_instalacion'), campo('clave_instalacion'))) {
-        anotar_fallo();
         $error = 'La clave de instalación no coincide con la de privado/config.php.';
-    } elseif ($usuario === '' || strlen(campo('clave')) < 12) {
-        $error = 'Escribe un usuario y una contraseña de 12 caracteres o más.';
-    } elseif (strlen(campo('clave')) > 72) {
-        $error = 'La contraseña no puede pasar de 72 caracteres.';
-    } elseif (campo('clave') !== campo('clave2')) {
-        $error = 'Las dos contraseñas no son iguales.';
-    } elseif (!($paso = totp_verificar($secreto, campo('codigo')))) {
-        $error = 'El código de 6 números no es correcto. Revisa que la hora del teléfono sea automática.';
     } else {
-        consultar(
-            'INSERT INTO usuarios (id, nombre, clave, totp, totp_ultimo) VALUES (1, ?, ?, ?, ?)',
-            [$usuario, password_hash(campo('clave'), PASSWORD_DEFAULT), $secreto, $paso]
-        );
-        unset($_SESSION['totp_nuevo']);
-        header('Location: index.php');
-        exit;
+        olvidar_fallos(); // la clave es buena: los demás errores del formulario no cuentan como ataque
+        if ($usuario === '' || strlen(campo('clave')) < 12) {
+            $error = 'Escribe un usuario y una contraseña de 12 caracteres o más.';
+        } elseif (strlen(campo('clave')) > 72) {
+            $error = 'La contraseña no puede pasar de 72 caracteres.';
+        } elseif (campo('clave') !== campo('clave2')) {
+            $error = 'Las dos contraseñas no son iguales.';
+        } elseif (!($paso = totp_verificar($secreto, campo('codigo')))) {
+            $error = 'El código de 6 números no es correcto. Revisa que la hora del teléfono sea automática.';
+        } else {
+            consultar(
+                'INSERT INTO usuarios (id, nombre, clave, totp, totp_ultimo) VALUES (1, ?, ?, ?, ?)',
+                [$usuario, password_hash(campo('clave'), PASSWORD_DEFAULT), $secreto, $paso]
+            );
+            intento_correcto();
+            unset($_SESSION['totp_nuevo']);
+            header('Location: index.php');
+            exit;
+        }
     }
 }
 

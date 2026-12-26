@@ -18,11 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($accion === 'entrar') {
         $fila = consultar('SELECT * FROM usuarios WHERE nombre = ?', [trim(campo('usuario'))])->fetch();
-        if (bloqueado()) {
+        if (!tomar_intento()) {
             $error = 'Demasiados intentos. Espera 15 minutos.';
         } else {
-            // Se comprueba siempre un hash para no revelar si el usuario existe.
-            $hash = $fila['clave'] ?? password_hash('relleno', PASSWORD_DEFAULT);
+            // Se comprueba siempre un hash real, para que la espera no revele si el usuario existe.
+            $hash = $fila['clave'] ?? (string) consultar('SELECT clave FROM usuarios LIMIT 1')->fetchColumn();
             $clave_ok = password_verify(campo('clave'), $hash);
             $paso = $fila ? totp_verificar($fila['totp'], campo('codigo'), (int) $fila['totp_ultimo']) : 0;
             // El UPDATE condicionado evita que dos peticiones usen a la vez el mismo código.
@@ -30,13 +30,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'UPDATE usuarios SET totp_ultimo = ? WHERE id = ? AND totp_ultimo < ?',
                 [$paso, $fila['id'], $paso]
             )->rowCount() === 1) {
+                intento_correcto();
                 session_regenerate_id(true);
                 $_SESSION['usuario'] = (int) $fila['id'];
                 $_SESSION['csrf'] = bin2hex(random_bytes(32));
                 header('Location: index.php');
                 exit;
             }
-            anotar_fallo();
             $error = 'Los datos no son correctos. Si ya usaste ese código, espera al siguiente.';
         }
     } else {

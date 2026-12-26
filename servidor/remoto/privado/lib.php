@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-const MAX_FALLOS_IP = 5;        // intentos fallidos por IP
-const MAX_FALLOS_TOTAL = 30;    // intentos fallidos entre todas las IP
+const MAX_FALLOS_IP = 5;        // intentos fallidos por IP, o por navegador si ya entró antes
+const MAX_FALLOS_TOTAL = 30;    // intentos fallidos entre todas las IP, sin contar los navegadores conocidos
 const VENTANA_FALLOS = 900;     // en 15 minutos
 const VIDA_SOLICITUD = 60;      // segundos que una solicitud espera al equipo
 
@@ -231,16 +231,62 @@ function ip(): string
     return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 }
 
-function bloqueado(): bool
+/** A quién se le cuentan los intentos: al navegador si ya entró antes, y si no, a su dirección de internet. */
+function origen_intento(): string
 {
-    consultar('DELETE FROM fallos WHERE momento < ?', [time() - VENTANA_FALLOS]);
-    return consultar('SELECT COUNT(*) FROM fallos WHERE ip = ?', [ip()])->fetchColumn() >= MAX_FALLOS_IP
-        || consultar('SELECT COUNT(*) FROM fallos')->fetchColumn() >= MAX_FALLOS_TOTAL;
+    $partes = explode('.', is_string($_COOKIE['conocido'] ?? null) ? $_COOKIE['conocido'] : '');
+    if (count($partes) === 2 && hash_equals(firma_navegador($partes[0]), $partes[1])) {
+        return 'navegador:' . $partes[0];
+    }
+    $binaria = (string) @inet_pton(ip());
+    // En IPv6 cada conexión doméstica tiene millones de direcciones: se cuenta la red entera.
+    return strlen($binaria) === 16 ? 'red:' . bin2hex(substr($binaria, 0, 8)) : ip();
 }
 
-function anotar_fallo(): void
+/** Depende de la contraseña: al crear el usuario de nuevo, los navegadores anteriores dejan de ser conocidos. */
+function firma_navegador(string $numero): string
 {
-    consultar('INSERT INTO fallos (ip, momento) VALUES (?, ?)', [ip(), time()]);
+    $clave = (string) consultar('SELECT clave FROM usuarios LIMIT 1')->fetchColumn();
+    return hash_hmac('sha256', "navegador\n$numero\n$clave", (string) config('clave_instalacion'));
+}
+
+/**
+ * Reserva un intento de entrada, o devuelve false si ya hubo demasiados. Se anota antes de comprobar la
+ * contraseña para que muchas peticiones a la vez no puedan pasarse del límite.
+ */
+function tomar_intento(): bool
+{
+    $origen = origen_intento();
+    $conocido = strncmp($origen, 'navegador:', 10) === 0;
+    bd()->exec('BEGIN IMMEDIATE');
+    consultar('DELETE FROM fallos WHERE momento < ?', [time() - VENTANA_FALLOS]);
+    $libre = consultar('SELECT COUNT(*) FROM fallos WHERE ip = ?', [$origen])->fetchColumn() < MAX_FALLOS_IP
+        && ($conocido || consultar("SELECT COUNT(*) FROM fallos WHERE ip NOT LIKE 'navegador:%'")->fetchColumn()
+            < MAX_FALLOS_TOTAL);
+    if ($libre) {
+        consultar('INSERT INTO fallos (ip, momento) VALUES (?, ?)', [$origen, time()]);
+    }
+    bd()->exec('COMMIT');
+    return $libre;
+}
+
+function olvidar_fallos(): void
+{
+    consultar('DELETE FROM fallos WHERE ip = ?', [origen_intento()]);
+}
+
+/** Tras entrar bien: olvida los fallos y recuerda este navegador, para que nadie de fuera pueda bloquearlo. */
+function intento_correcto(): void
+{
+    olvidar_fallos();
+    $numero = bin2hex(random_bytes(16));
+    setcookie('conocido', $numero . '.' . firma_navegador($numero), [
+        'expires' => time() + 365 * 86400,
+        'path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/',
+        'secure' => es_https(),
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
 }
 
 // --- Verificación en dos pasos (TOTP, RFC 6238) ---

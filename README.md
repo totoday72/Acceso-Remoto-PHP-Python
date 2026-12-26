@@ -104,6 +104,8 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 
 - Para entrar hacen falta la contraseña, el código del teléfono y, además, el PIN del equipo.
 - El PIN no se guarda en el portal ni se envía. Tras 5 fallos, el equipo no acepta conexiones durante 15 minutos.
+- Tras 5 intentos fallidos de entrar al portal hay que esperar 15 minutos. El navegador con el que ya entraste lleva su
+  propia cuenta, así que los intentos de otra persona no te dejan fuera.
 - Aun así, quien controlara tu hosting podría cambiar la página para robarte el PIN la próxima vez que lo
   escribas. Usa una contraseña única en el hosting y activa allí la verificación en dos pasos.
 - Si pierdes un equipo, pulsa **Quitar** en el portal.
@@ -146,3 +148,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 5:** calidad y cuadros por segundo de cada equipo desde el portal.
 - **Versión 6:** portapapeles compartido, con textos, imágenes y archivos de hasta 500 MB.
 - **Versión 6:** sonido del equipo remoto en el navegador.
+- **Versión 7:** el límite de intentos ya no se puede saltar con muchas peticiones a la vez, y un extraño no puede bloquear tu entrada.
