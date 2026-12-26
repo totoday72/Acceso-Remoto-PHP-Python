@@ -88,9 +88,9 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 
 ## Rendimiento
 
-El agente solo codifica imágenes cuando la pantalla cambia. Lo que más gasta son los vídeos y las animaciones.
-`medir-rendimiento.bat` comprueba si este equipo puede usar la tarjeta gráfica para gastar menos y guarda el
-resultado en `rendimiento.txt`. Durante una conexión, el registro anota el consumo cada 30 segundos.
+Si el equipo tiene gráficos Intel compatibles, el agente los usa para capturar y codificar. Si no, usa el procesador.
+`medir-rendimiento.bat` muestra lo que admite cada equipo. El registro anota qué se está usando y, cada 30 segundos,
+el consumo.
 
 ## Problemas
 
@@ -107,3 +107,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 3:** servicio de Windows para la pantalla de inicio de sesión y los avisos de administrador.
 - **Versión 4:** menos consumo, porque solo se codifica cuando la pantalla cambia.
 - **Versión 4:** `medir-rendimiento.bat` para saber si el equipo puede usar la tarjeta gráfica.
+- **Versión 5:** H.264, con captura y codificación en la gráfica Intel cuando está disponible.

@@ -20,7 +20,6 @@ import secrets
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -28,6 +27,7 @@ import requests
 
 import escritorio
 import permisos
+from pantalla import Pantalla
 
 # servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
 COMO_SERVICIO = sys.argv[1:2] == ["servicio"]
@@ -151,50 +151,6 @@ def quitar():
     print("Configuración borrada. Quita también el equipo en el portal y cierra el icono junto al reloj.")
 
 
-# ---------------------------------------------------------------- Pantalla
-
-class Pantalla:
-    """Captura un monitor. mss exige usar siempre el mismo hilo, por eso tiene el suyo."""
-
-    def __init__(self):
-        self._hilo = ThreadPoolExecutor(1, thread_name_prefix="captura")
-        self._mss = None
-        self.monitor = 0
-        self.area = None
-
-    async def en_hilo(self, funcion):
-        return await asyncio.get_running_loop().run_in_executor(self._hilo, funcion)
-
-    def _abrir(self):
-        if self._mss is None:
-            import mss
-            self._mss = mss.MSS()
-        return self._mss
-
-    def monitores(self):
-        escritorio.seguir()
-        self._mss = None  # se vuelve a abrir para notar si se conectó o quitó un monitor
-        return self._abrir().monitors[1:]
-
-    def capturar(self):
-        """Devuelve los píxeles BGRA del monitor elegido, o None si Windows no deja capturar."""
-        import numpy as np
-        if escritorio.seguir():
-            self._mss = None  # lo abierto pertenece al escritorio anterior
-        try:
-            lista = self._abrir().monitors[1:]
-            self.area = lista[min(self.monitor, len(lista) - 1)]
-            foto = self._mss.grab(self.area)
-        except Exception as error:
-            log.debug("sin captura: %s", error)
-            self._mss = None
-            return None
-        return np.frombuffer(foto.raw, np.uint8).reshape(foto.height, foto.width, 4)
-
-    def cerrar(self):
-        self._hilo.shutdown(wait=False)
-
-
 # ---------------------------------------------------------------- Una conexión
 
 class Conexion:
@@ -227,7 +183,8 @@ class Conexion:
         from video import Pista
 
         self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in self.solicitud["ice"]]))
-        self.pista = Pista(self.pantalla, self.avisar_captura)
+        h264 = "h264/90000" in self.solicitud["oferta"].lower()
+        self.pista = Pista(self.pantalla, self.avisar_captura, h264)
 
         @self.pc.on("datachannel")
         def _(canal):
@@ -243,10 +200,12 @@ class Conexion:
             if self.pc.connectionState in ("failed", "closed"):
                 await self.cerrar("se perdió la conexión")
 
-        await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
         self.pista.emisor = self.pc.addTrack(self.pista)
-        vp8 = [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType in ("video/VP8", "video/rtx")]
-        self.pc.getTransceivers()[0].setCodecPreferences(vp8)  # es lo que produce video.py
+        formatos = ("video/H264" if h264 else "video/VP8", "video/rtx")  # el que produce video.py
+        self.pc.getTransceivers()[0].setCodecPreferences(
+            [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType in formatos])
+        # Va después de elegir el formato: aiortc lo decide al recibir la oferta.
+        await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
         await self.pc.setLocalDescription(await self.pc.createAnswer())
         respuesta = self.pc.localDescription.sdp
         self.huellas = huellas(self.solicitud["oferta"], respuesta)
@@ -385,6 +344,8 @@ class Conexion:
             entrada.tecla(m["codigo"], bool(m["abajo"]))
         elif tipo == "texto":
             entrada.texto(str(m["texto"])[:10000])
+        elif tipo == "video":
+            self.pista.ajustar(int(m["fps"]), m["calidad"])
         elif tipo == "monitor":
             self.pantalla.monitor = max(0, int(m["indice"]))
         elif tipo == "soltar":
