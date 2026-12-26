@@ -34,7 +34,7 @@ puedes cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesi�
 
 Una vez instalado ya no necesitas `instalar.bat`:
 
-- `abrir-agente.bat` abre el agente sin preguntar nada.
+- `abrir-agente.bat` abre el agente sin preguntar nada. Si ya había uno abierto, lo reemplaza.
 - `abrir-como-administrador.bat` lo abre con permisos de administrador, para poder controlar también las
   ventanas de administrador, como el Administrador de tareas. Si el agente ya estaba abierto, lo reemplaza.
   Hay que abrirlo estando delante de ese equipo, porque Windows pide confirmación. Al reiniciar vuelve al modo normal.
@@ -75,7 +75,7 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 
 ## Problemas
 
-El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`.
+El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`. Anota dónde cae cada clic, pero no lo que escribes.
 Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 
 ## Cambios
@@ -83,3 +83,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 1:** portal en PHP con contraseña, código del teléfono y visor en el navegador.
 - **Agente para Windows:** pantalla, ratón y teclado por WebRTC, con PIN por equipo y aviso si una ventana de administrador bloquea el control.
 - **Versión 2:** `abrir-agente.bat` y `abrir-como-administrador.bat`.
+- **Versión 3:** los clics ya no se bloquean al quedar solo el escritorio.

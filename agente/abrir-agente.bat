@@ -6,4 +6,4 @@ if not exist entorno\Scripts\pythonw.exe (
     pause
     exit /b 1
 )
-start "" entorno\Scripts\pythonw.exe agente.py
+start "" entorno\Scripts\pythonw.exe agente.py reemplazar

@@ -1,8 +1,13 @@
 """Ratón y teclado en Windows, con la función SendInput del sistema."""
 import ctypes
+import logging
+import time
 from ctypes import wintypes
 
+import permisos
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
+log = logging.getLogger("entrada")
 
 try:
     # Sin esto, en pantallas con escala (125 %, 150 %…) los clics caerían en otro sitio.
@@ -71,7 +76,8 @@ TECLAS = _tabla_teclas()
 
 def _enviar(*eventos):
     lote = (_Input * len(eventos))(*eventos)
-    user32.SendInput(len(eventos), lote, ctypes.sizeof(_Input))
+    if user32.SendInput(len(eventos), lote, ctypes.sizeof(_Input)) != len(eventos):
+        log.warning("Windows rechazó la entrada: error %s", ctypes.get_last_error())
 
 
 def _raton(banderas, dx=0, dy=0, dato=0):
@@ -88,15 +94,34 @@ def _fisica(codigo, soltar):
     return _tecla(codigo & 0xFF, banderas, user32.MapVirtualKeyW(codigo, 3))
 
 
+def _boton_quedo(numero, abajo):
+    """Comprueba en Windows que el botón esté como se pidió."""
+    if user32.GetSystemMetrics(23):  # botones intercambiados para zurdos: no se puede comparar
+        return True
+    codigo = (1, 4, 2, 5, 6)[numero]
+    for _ in range(6):
+        if bool(user32.GetAsyncKeyState(codigo) & 0x8000) == abajo:
+            return True
+        time.sleep(0.005)
+    return False
+
+
 class Entrada:
     """Aplica las órdenes del visor y recuerda qué quedó pulsado para poder soltarlo."""
 
     def __init__(self):
         self._teclas = set()
         self._botones = set()
+        self._destino = None
+        self.ignorados = 0  # movimientos seguidos que Windows no aplicó
 
     def mover(self, x, y):
         """Lleva el puntero al píxel (x, y) del escritorio completo, contando todos los monitores."""
+        punto = wintypes.POINT()
+        if self._destino and user32.GetCursorPos(ctypes.byref(punto)):
+            lejos = abs(punto.x - self._destino[0]) > 3 or abs(punto.y - self._destino[1]) > 3
+            self.ignorados = self.ignorados + 1 if lejos else 0
+        self._destino = (x, y)
         izq, arriba, ancho, alto = (user32.GetSystemMetrics(n) for n in (76, 77, 78, 79))
         dx = ((x - izq) * 65536 + 32768) // max(1, ancho)
         dy = ((y - arriba) * 65536 + 32768) // max(1, alto)
@@ -105,9 +130,23 @@ class Entrada:
     def boton(self, numero, abajo):
         if numero not in BOTONES or (not abajo and numero not in self._botones):
             return
-        pulsar, soltar, dato = BOTONES[numero]
-        _enviar(_raton(pulsar if abajo else soltar, dato=dato))
+        self._accionar(numero, abajo)
         (self._botones.add if abajo else self._botones.discard)(numero)
+
+    @staticmethod
+    def _accionar(numero, abajo):
+        """Pulsa o suelta el botón y, si Windows no le hizo caso, activa una ventana propia y lo repite."""
+        pulsar, soltar, dato = BOTONES[numero]
+        orden = _raton(pulsar if abajo else soltar, dato=dato)
+        _enviar(orden)
+        if _boton_quedo(numero, abajo):
+            return
+        antes = permisos.describir_clic()
+        activada = permisos.ancla.activar()
+        _enviar(orden)
+        log.warning("Windows ignoró %s el botón %s (%s). Ventana propia: %s. Al repetirlo %s",
+                    "pulsar" if abajo else "soltar", numero, antes, "sí" if activada else "no",
+                    "funcionó" if _boton_quedo(numero, abajo) else "volvió a ignorarlo")
 
     def rueda(self, dx, dy):
         if dy:

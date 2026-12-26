@@ -313,6 +313,21 @@ class Conexion:
             log.info("el ratón y el teclado vuelven a funcionar")
         self.avisar()
 
+    def recuperar_clics(self, punto):
+        """Windows está ignorando los clics: anota por qué e intenta devolver el foco a la ventana pulsada."""
+        antes = permisos.describir_clic()
+        logrado = permisos.recuperar_foco(*punto)
+        if self.agente.entrada.ignorados >= 3:  # hay ventana activa, pero Windows tampoco mueve el puntero
+            logrado = permisos.ancla.activar()
+        log.warning("foco perdido (%s; movimientos perdidos: %s). Recuperado: %s", antes,
+                    self.agente.entrada.ignorados, "sí" if logrado else "no")
+        self.agente.entrada.mover(*punto)
+
+    async def anotar_clic(self):
+        """Deja en el registro cómo quedó Windows tras el clic, para poder encontrar los que se pierden."""
+        await asyncio.sleep(0.2)
+        log.info("clic: %s", permisos.describir_clic())
+
     def enviar(self, **mensaje):
         if self.canal and self.canal.readyState == "open":
             self.canal.send(json.dumps(mensaje))
@@ -380,10 +395,15 @@ class Conexion:
             if area is None:
                 return
             x, y = (min(1.0, max(0.0, float(m[eje]))) for eje in "xy")
-            entrada.mover(area["left"] + min(area["width"] - 1, int(x * area["width"])),
-                          area["top"] + min(area["height"] - 1, int(y * area["height"])))
+            punto = (area["left"] + min(area["width"] - 1, int(x * area["width"])),
+                     area["top"] + min(area["height"] - 1, int(y * area["height"])))
+            entrada.mover(*punto)
             if tipo == "boton":
+                if m["abajo"] and (entrada.ignorados >= 3 or permisos.foco_perdido()):
+                    self.recuperar_clics(punto)
                 entrada.boton(int(m["boton"]), bool(m["abajo"]))
+                if not m["abajo"]:
+                    self.lanzar(self.anotar_clic())
         elif tipo == "rueda":
             entrada.rueda(*(min(2400, max(-2400, int(m[eje]))) for eje in ("dx", "dy")))
         elif tipo == "tecla":
