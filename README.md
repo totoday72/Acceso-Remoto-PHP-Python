@@ -129,6 +129,8 @@ el consumo.
 ### Actualizar el portal
 
 Sube los archivos nuevos encima de los anteriores, menos `privado/config.php`, y no borres `datos-….sqlite`.
+Sube también `.htaccess`, el archivo que quita «.php» de las direcciones; algunos programas lo ocultan porque empieza por
+punto. Si en esa carpeta ya tenías un `.htaccess`, no lo reemplaces: añade estas líneas al final del tuyo.
 
 Para pasar a la versión 7, actualiza **primero el portal** y después los equipos. El portal nuevo funciona con agentes
 anteriores, pero un agente de la versión 7 con el portal viejo responde siempre «El PIN no es correcto».
@@ -155,3 +157,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 7:** el límite de intentos ya no se puede saltar con muchas peticiones a la vez, y un extraño no puede bloquear tu entrada.
 - **Versión 7:** sesiones en una carpeta propia, que caducan a la hora sin uso o a las 12 horas.
 - **Versión 7:** la comprobación del PIN detecta a quien intente ponerse en medio de la conexión.
+- **Versión 7:** direcciones sin `.php` en el navegador.

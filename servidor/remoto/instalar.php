@@ -3,9 +3,10 @@ declare(strict_types=1);
 require __DIR__ . '/privado/lib.php';
 
 exigir_https();
+limpiar_direccion();
 iniciar_sesion_php();
 if (hay_usuario()) {
-    header('Location: index.php');
+    header('Location: ' . enlace('index'));
     exit;
 }
 
@@ -37,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             intento_correcto();
             unset($_SESSION['totp_nuevo']);
-            header('Location: index.php');
+            header('Location: ' . enlace('index'));
             exit;
         }
     }

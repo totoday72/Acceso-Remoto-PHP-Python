@@ -1,6 +1,7 @@
 # Configuración y datos de cada instalación: no deben subirse nunca
 servidor/remoto/privado/config.php
 *.sqlite
+servidor/remoto/privado/sesiones-*/
 *.sqlite-*
 
 # Agente

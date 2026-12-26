@@ -1,0 +1,10 @@
+# Direcciones sin «.php». Si el hosting no admite estas reglas, el portal sigue usando las de siempre.
+<IfModule mod_rewrite.c>
+    <IfModule mod_env.c>
+        RewriteEngine On
+        # Segunda barrera: la carpeta privada ya tiene la suya.
+        RewriteRule ^privado(/|$) - [F]
+        RewriteRule ^(ver|instalar)$ $1.php [L]
+        SetEnv DIRECCIONES_LIMPIAS 1
+    </IfModule>
+</IfModule>

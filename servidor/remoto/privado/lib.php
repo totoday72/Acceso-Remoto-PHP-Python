@@ -139,6 +139,33 @@ function campos_imagen(array $equipo): string
     return $html . '</select></label>';
 }
 
+/** Dirección de una página, sin «.php» si el .htaccess está funcionando. */
+function enlace(string $pagina, string $consulta = ''): string
+{
+    if (!direcciones_limpias()) {
+        $pagina .= '.php';
+    } elseif ($pagina === 'index') {
+        $pagina = './';
+    }
+    return $pagina . ($consulta !== '' ? "?$consulta" : '');
+}
+
+function direcciones_limpias(): bool
+{
+    return ($_SERVER['DIRECCIONES_LIMPIAS'] ?? $_SERVER['REDIRECT_DIRECCIONES_LIMPIAS'] ?? '') === '1';
+}
+
+/** Si alguien abre la dirección antigua, terminada en .php, lo lleva a la nueva. */
+function limpiar_direccion(): void
+{
+    [$ruta, $consulta] = explode('?', $_SERVER['REQUEST_URI'] ?? '', 2) + ['', ''];
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && direcciones_limpias()
+        && preg_match('~/(index|ver|instalar)\.php$~', $ruta, $partes)) {
+        header('Location: ' . enlace($partes[1], $consulta));
+        exit;
+    }
+}
+
 /** Dirección de un archivo estático que cambia al actualizarlo, para que el navegador no use el viejo. */
 function estatico(string $archivo): string
 {
@@ -200,7 +227,7 @@ function exigir_usuario(bool $api = false): void
     if ($api) {
         responder(['error' => 'Tu sesión terminó. Vuelve a entrar.'], 401);
     }
-    header('Location: index.php');
+    header('Location: ' . enlace('index'));
     exit;
 }
 

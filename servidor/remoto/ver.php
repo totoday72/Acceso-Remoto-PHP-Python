@@ -3,16 +3,17 @@ declare(strict_types=1);
 require __DIR__ . '/privado/lib.php';
 
 exigir_https();
+limpiar_direccion();
 iniciar_sesion_php();
 exigir_usuario();
 $equipo = consultar('SELECT id, nombre, fps, calidad FROM equipos WHERE id = ?', [(int) ($_GET['id'] ?? 0)])->fetch();
 if (!$equipo) {
-    header('Location: index.php');
+    header('Location: ' . enlace('index'));
     exit;
 }
 cabecera($equipo['nombre'], 'visor'); ?>
 <header class="barra" id="visor" data-equipo="<?= (int) $equipo['id'] ?>" data-csrf="<?= h($_SESSION['csrf']) ?>">
-  <a class="boton" href="index.php">Volver</a>
+  <a class="boton" href="<?= enlace('index') ?>">Volver</a>
   <strong><?= h($equipo['nombre']) ?></strong>
   <span id="estado" role="status"></span>
   <span class="acciones" id="acciones" hidden>

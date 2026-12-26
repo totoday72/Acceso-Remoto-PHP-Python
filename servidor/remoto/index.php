@@ -3,9 +3,10 @@ declare(strict_types=1);
 require __DIR__ . '/privado/lib.php';
 
 exigir_https();
+limpiar_direccion();
 iniciar_sesion_php();
 if (!hay_usuario()) {
-    header('Location: instalar.php');
+    header('Location: ' . enlace('instalar'));
     exit;
 }
 
@@ -35,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['usuario'] = (int) $fila['id'];
                 $_SESSION['inicio'] = $_SESSION['actividad'] = time();
                 $_SESSION['csrf'] = bin2hex(random_bytes(32));
-                header('Location: index.php');
+                header('Location: ' . enlace('index'));
                 exit;
             }
             $error = 'Los datos no son correctos. Si ya usaste ese código, espera al siguiente.';
@@ -45,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($accion === 'salir') {
             $_SESSION = [];
             session_destroy();
-            header('Location: index.php');
+            header('Location: ' . enlace('index'));
             exit;
         }
         if ($accion === 'agregar' && trim(campo('nombre')) !== '') {
@@ -59,12 +60,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($accion === 'imagen') {
             guardar_imagen((int) campo('id'), campo('fps'), campo('calidad'));
-            header('Location: index.php');
+            header('Location: ' . enlace('index'));
             exit;
         }
         if ($accion === 'quitar') {
             consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
-            header('Location: index.php');
+            header('Location: ' . enlace('index'));
             exit;
         }
     }
@@ -118,7 +119,7 @@ cabecera('Mis equipos'); ?>
     <li data-equipo="<?= (int) $equipo['id'] ?>">
       <span class="nombre"><?= h($equipo['nombre']) ?></span>
       <span class="estado">Comprobando…</span>
-      <a class="boton principal" href="ver.php?id=<?= (int) $equipo['id'] ?>">Conectar</a>
+      <a class="boton principal" href="<?= enlace('ver', 'id=' . (int) $equipo['id']) ?>">Conectar</a>
       <details><summary>Imagen</summary>
         <form method="post" class="linea"><?= campo_csrf() ?>
           <input type="hidden" name="accion" value="imagen">
