@@ -56,6 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $vinculo = ['nombre' => $nombre, 'codigo' => bd()->lastInsertId() . '.' . $token];
         }
+        if ($accion === 'imagen') {
+            guardar_imagen((int) campo('id'), campo('fps'), campo('calidad'));
+            header('Location: index.php');
+            exit;
+        }
         if ($accion === 'quitar') {
             consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
             header('Location: index.php');
@@ -113,6 +118,13 @@ cabecera('Mis equipos'); ?>
       <span class="nombre"><?= h($equipo['nombre']) ?></span>
       <span class="estado">Comprobando…</span>
       <a class="boton principal" href="ver.php?id=<?= (int) $equipo['id'] ?>">Conectar</a>
+      <details><summary>Imagen</summary>
+        <form method="post" class="linea"><?= campo_csrf() ?>
+          <input type="hidden" name="accion" value="imagen">
+          <input type="hidden" name="id" value="<?= (int) $equipo['id'] ?>">
+          <?= campos_imagen($equipo) ?>
+          <button>Guardar</button></form>
+      </details>
       <details><summary>Quitar</summary>
         <form method="post"><?= campo_csrf() ?>
           <input type="hidden" name="accion" value="quitar">
@@ -142,5 +154,5 @@ cabecera('Mis equipos'); ?>
     </tbody></table></div>
   <?php endif ?>
 </main>
-<script src="estatico/panel.js"></script>
+<script src="<?= estatico('panel.js') ?>"></script>
 </body></html>

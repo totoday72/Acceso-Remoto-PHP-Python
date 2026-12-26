@@ -6,6 +6,10 @@ const MAX_FALLOS_TOTAL = 30;    // intentos fallidos entre todas las IP
 const VENTANA_FALLOS = 900;     // en 15 minutos
 const VIDA_SOLICITUD = 60;      // segundos que una solicitud espera al equipo
 
+// Opciones de imagen. Deben coincidir con las de video.py en el agente.
+const CUADROS = [5, 10, 15, 20, 30];
+const CALIDADES = ['baja' => 'Baja', 'media' => 'Media', 'alta' => 'Alta', 'maxima' => 'Máxima'];
+
 function config(string $clave)
 {
     static $config = null;
@@ -95,7 +99,46 @@ function bd(): PDO
             CREATE TABLE IF NOT EXISTS fallos (ip TEXT NOT NULL, momento INTEGER NOT NULL);
             PRAGMA user_version = 1;');
     }
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 2) {
+        $pdo->exec('BEGIN IMMEDIATE');
+        // Se comprueba otra vez: otra petición pudo actualizar la base mientras esta esperaba.
+        if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 2) {
+            $pdo->exec("ALTER TABLE equipos ADD COLUMN fps INTEGER NOT NULL DEFAULT 15");
+            $pdo->exec("ALTER TABLE equipos ADD COLUMN calidad TEXT NOT NULL DEFAULT 'alta'");
+            $pdo->exec('PRAGMA user_version = 2');
+        }
+        $pdo->exec('COMMIT');
+    }
     return $pdo;
+}
+
+function guardar_imagen(int $equipo, $fps, $calidad): bool
+{
+    if (!in_array((int) $fps, CUADROS, true) || !is_string($calidad) || !isset(CALIDADES[$calidad])) {
+        return false;
+    }
+    consultar('UPDATE equipos SET fps = ?, calidad = ? WHERE id = ?', [(int) $fps, $calidad, $equipo]);
+    return true;
+}
+
+/** Las dos listas para elegir cuadros por segundo y calidad. */
+function campos_imagen(array $equipo): string
+{
+    $html = '<label>Calidad <select name="calidad">';
+    foreach (CALIDADES as $valor => $texto) {
+        $html .= '<option value="' . $valor . '"' . ($valor === $equipo['calidad'] ? ' selected' : '') . ">$texto</option>";
+    }
+    $html .= '</select></label> <label>Cuadros/s <select name="fps">';
+    foreach (CUADROS as $valor) {
+        $html .= "<option" . ($valor === (int) $equipo['fps'] ? ' selected' : '') . ">$valor</option>";
+    }
+    return $html . '</select></label>';
+}
+
+/** Dirección de un archivo estático que cambia al actualizarlo, para que el navegador no use el viejo. */
+function estatico(string $archivo): string
+{
+    return "estatico/$archivo?v=" . filemtime(__DIR__ . "/../estatico/$archivo");
 }
 
 function consultar(string $sql, array $valores = []): PDOStatement
@@ -251,7 +294,7 @@ function cabecera(string $titulo, string $clase = ''): void
     echo '<!doctype html><html lang="es"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         '<meta name="robots" content="noindex"><title>', h($titulo), '</title>',
-        '<link rel="stylesheet" href="estatico/estilo.css"></head><body class="', h($clase), '">';
+        '<link rel="stylesheet" href="', estatico('estilo.css'), '"></head><body class="', h($clase), '">';
 }
 
 function campo_csrf(): string

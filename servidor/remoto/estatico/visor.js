@@ -151,6 +151,7 @@ function empezar(monitores) {
   video.hidden = $('acciones').hidden = false;
   $('monitor').replaceChildren(...monitores.map((nombre, i) => new Option(nombre, i)));
   $('monitor').hidden = monitores.length < 2;
+  enviarImagen();
   pulso = setInterval(() => enviar({ t: 'pulso' }), 3000);
   video.play().catch(() => {});
   video.focus();
@@ -215,6 +216,24 @@ video.addEventListener('keydown', (e) => { e.preventDefault(); enviar({ t: 'tecl
 video.addEventListener('keyup', (e) => { e.preventDefault(); enviar({ t: 'tecla', codigo: e.code, abajo: false }); });
 video.addEventListener('blur', () => enviar({ t: 'soltar' }));
 window.addEventListener('blur', () => enviar({ t: 'soltar' }));
+
+// --- Calidad y cuadros por segundo ---
+
+const imagen = () => ({
+  fps: Number(document.querySelector('#imagen [name=fps]').value),
+  calidad: document.querySelector('#imagen [name=calidad]').value,
+});
+
+function enviarImagen() {
+  enviar({ t: 'video', ...imagen() });
+}
+
+$('imagen').addEventListener('change', () => {
+  enviarImagen();
+  api('imagen', { equipo: Number(equipo), ...imagen() })
+    .catch((error) => { $('estado').textContent = `No se guardó el ajuste: ${error.message}`; });
+  video.focus();
+});
 
 // --- Botones ---
 

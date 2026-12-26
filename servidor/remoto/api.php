@@ -96,12 +96,16 @@ if ($accion === 'ice') {
     responder(['ice' => config('servidores_ice')]);
 }
 
-if ($accion === 'solicitar' && $es_post) {
+if (in_array($accion, ['solicitar', 'imagen'], true) && $es_post) {
     if (!hash_equals($sesion_csrf, (string) ($_SERVER['HTTP_X_CSRF'] ?? ''))) {
         responder(['error' => 'La página caducó. Recárgala.'], 403);
     }
     $datos = cuerpo_json();
     $equipo = (int) ($datos['equipo'] ?? 0);
+    if ($accion === 'imagen') {
+        $hecho = guardar_imagen($equipo, $datos['fps'] ?? null, $datos['calidad'] ?? null);
+        responder($hecho ? ['ok' => true] : ['error' => 'Ajuste no válido'], $hecho ? 200 : 400);
+    }
     if (!consultar('SELECT 1 FROM equipos WHERE id = ?', [$equipo])->fetchColumn()) {
         responder(['error' => 'Ese equipo ya no existe'], 404);
     }

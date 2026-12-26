@@ -5,7 +5,7 @@ require __DIR__ . '/privado/lib.php';
 exigir_https();
 iniciar_sesion_php();
 exigir_usuario();
-$equipo = consultar('SELECT id, nombre FROM equipos WHERE id = ?', [(int) ($_GET['id'] ?? 0)])->fetch();
+$equipo = consultar('SELECT id, nombre, fps, calidad FROM equipos WHERE id = ?', [(int) ($_GET['id'] ?? 0)])->fetch();
 if (!$equipo) {
     header('Location: index.php');
     exit;
@@ -17,6 +17,7 @@ cabecera($equipo['nombre'], 'visor'); ?>
   <span id="estado" role="status"></span>
   <span class="acciones" id="acciones" hidden>
     <select id="monitor" aria-label="Monitor" hidden></select>
+    <span class="imagen" id="imagen"><?= campos_imagen($equipo) ?></span>
     <button id="pegar" title="Escribe en el otro equipo el texto que tienes copiado aquí">Escribir lo copiado</button>
     <button id="tareas">Administrador de tareas</button>
     <button id="completa">Pantalla completa</button>
@@ -32,5 +33,5 @@ cabecera($equipo['nombre'], 'visor'); ?>
     <p class="aviso error" id="error" role="alert" hidden></p>
   </form>
 </main>
-<script src="estatico/visor.js"></script>
+<script src="<?= estatico('visor.js') ?>"></script>
 </body></html>

@@ -86,11 +86,22 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 - Si pierdes el teléfono, borra el archivo `datos-….sqlite` del hosting, crea el usuario otra vez y vuelve a
   enlazar los equipos.
 
-## Rendimiento
+## Imagen y rendimiento
+
+En el portal, abre **Imagen** en cada equipo para elegir la calidad y los cuadros por segundo. También se pueden
+cambiar durante la conexión, en la barra de arriba, y quedan guardados.
+
+- **Calidad:** Baja reduce la imagen a 1280 puntos de ancho; Media, Alta y Máxima dan un texto cada vez más nítido y
+  usan más internet. Si la red pierde datos, el agente baja la calidad por su cuenta y la recupera después.
+- **Cuadros:** es el máximo cuando hay movimiento. Con la pantalla quieta casi no se envía nada.
 
 Si el equipo tiene gráficos Intel compatibles, el agente los usa para capturar y codificar. Si no, usa el procesador.
 `medir-rendimiento.bat` muestra lo que admite cada equipo. El registro anota qué se está usando y, cada 30 segundos,
 el consumo.
+
+### Actualizar el portal
+
+Sube los archivos nuevos encima de los anteriores, menos `privado/config.php`, y no borres `datos-….sqlite`.
 
 ## Problemas
 
@@ -108,3 +119,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 4:** menos consumo, porque solo se codifica cuando la pantalla cambia.
 - **Versión 4:** `medir-rendimiento.bat` para saber si el equipo puede usar la tarjeta gráfica.
 - **Versión 5:** H.264, con captura y codificación en la gráfica Intel cuando está disponible.
+- **Versión 5:** calidad y cuadros por segundo de cada equipo desde el portal.
