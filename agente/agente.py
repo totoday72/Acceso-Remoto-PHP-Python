@@ -33,7 +33,7 @@ from archivos import Archivos
 from pantalla import Pantalla
 from transferencia import Transferencia
 
-VERSION = 17  # se sube con cada cambio del agente; sale en el menú del icono
+VERSION = 18  # se sube con cada cambio del agente; sale en el menú del icono
 
 # servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
 COMO_SERVICIO = sys.argv[1:2] == ["servicio"]
@@ -216,6 +216,8 @@ class Conexion:
         self.ultimo_pulso = time.monotonic()
         self.pantalla = Pantalla()
         self.sonido = None
+        self.inicio = None      # cuándo se envió la respuesta al visor
+        self.red_dificil = None
         self.transferencia = None
         self.archivos = None
         self.tareas = set()
@@ -229,6 +231,7 @@ class Conexion:
     async def iniciar(self):
         from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
 
+        import rutas
         from video import Pista
 
         self.transferencia = Transferencia(self, self.agente.portapapeles, CARPETA_RECIBIDOS)
@@ -248,6 +251,7 @@ class Conexion:
             if self.canal is not None:
                 return
             self.canal = canal
+            self.agente.saltos_buenos = self.saltos
             canal.on("message", self.recibir)
             canal.on("close", lambda: self.lanzar(self.cerrar("desconectado")))
             self.enviar(t="reto", version=2, nonce=self.nonce, sal=self.agente.config["sal"], vueltas=VUELTAS_PIN)
@@ -267,12 +271,17 @@ class Conexion:
             self.pc.addTrack(self.sonido)
         # Va después de elegir el formato: aiortc lo decide al recibir la oferta.
         await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
+        self.saltos = self.agente.elegir_saltos()
+        if self.saltos:
+            rutas.esperar_al_visor(self.pc, self.saltos)
         await self.pc.setLocalDescription(await self.pc.createAnswer())
         respuesta = self.pc.localDescription.sdp
         self.texto_firmado = texto_firmado(self.nonce, self.solicitud["oferta"], respuesta)
         await asyncio.to_thread(self.agente.portal.pedir, "agente_responder",
                                 {"id": self.id, "respuesta": respuesta})
+        self.inicio = time.monotonic()
         self.lanzar(self.vigilar())
+        self.red_dificil = await rutas.red_local_dificil(self.pc)
 
     async def vigilar(self):
         """Corta si no se completa el acceso a tiempo o si el visor deja de dar señales."""
@@ -424,6 +433,12 @@ class Conexion:
         if self.cerrada:
             return
         self.cerrada = True
+        if self.inicio and not self.canal:
+            import rutas
+            detalle = rutas.explicar(self.red_dificil, rutas.red_del_visor_dificil(self.solicitud["oferta"]))
+            estado = "rechazada"
+            log.warning("%s (saltos: %d)", detalle, self.saltos)
+            self.agente.saltos_fallidos = (self.saltos, time.monotonic())
         if self.rechazo:
             detalle, estado = self.rechazo, "rechazada"
         if self.autorizada:
@@ -465,6 +480,8 @@ class Agente:
         self.conexiones = set()
         self.activa = None
         self.fallos_pin = []
+        self.saltos_buenos = 5      # lo explica rutas.py
+        self.saltos_fallidos = None
         self.icono = None
         self.bucle = None
         self.cerrado_a_mano = False
@@ -503,7 +520,19 @@ class Agente:
             log.info("desconectado")
             self.mostrar("En espera", avisar=True)
 
+    def elegir_saltos(self):
+        """Lo que funcionó la última vez o, si el visor está reintentando, lo siguiente a lo que acaba de fallar."""
+        import rutas
+
+        if self.saltos_fallidos and time.monotonic() - self.saltos_fallidos[1] < 60:
+            return rutas.siguiente(self.saltos_fallidos[0])
+        return self.saltos_buenos
+
     async def atender(self, solicitud):
+        # El visor vuelve a llamar cuando no encuentra camino, así que los intentos anteriores ya no sirven.
+        for anterior in list(self.conexiones):
+            if anterior.inicio and not anterior.canal and time.monotonic() - anterior.inicio > 5:
+                await anterior.cerrar("")
         conexion = Conexion(self, solicitud)
         self.conexiones.add(conexion)
         try:
@@ -540,7 +569,7 @@ class Agente:
                     if self.pin_bloqueado():
                         await self.informar(datos["solicitud"]["id"], "rechazada",
                                             "Demasiados PIN incorrectos. Espera 15 minutos.")
-                    elif len(self.conexiones) < 3:
+                    elif len(self.conexiones) < 4:
                         asyncio.create_task(self.atender(datos["solicitud"]))
             except Exception as error:
                 log.warning("sin contacto con el portal: %s", error)

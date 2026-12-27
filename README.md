@@ -200,6 +200,10 @@ entrar en tu otra app podrá entrar al portal. Para apagarlo, borra el `.env`; p
 
 ## Si dice que los equipos no lograron encontrarse
 
+Desde la versión 18, el portal lo intenta hasta 3 veces por su cuenta. Si ninguna funciona, en un minuto aparece el motivo en
+**Últimas conexiones**: dice si el problema está en la red de ese equipo o en la del navegador. Para averiguarlo, cada lado
+pregunta su dirección pública a dos servidores STUN, uno de Google y otro de Cloudflare.
+
 Algunas redes, sobre todo móviles o de empresa, no permiten la conexión directa. Hace falta un servidor
 TURN, que retransmite los datos ya cifrados. Un hosting compartido no puede hacer esa función, así que hay que contratar
 uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que tocar los equipos.
@@ -319,3 +323,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 17:** el menú del icono dice qué versión está instalada, junto al resultado de la última comprobación.
 - **Versión 17:** el portal enseña cómo quedó la pantalla de cada equipo en la última conexión, y se puede apagar en el icono.
 - **Versión 17:** explorador de archivos en el portal, para descargar de cualquier unidad y enviar a la carpeta Descargas.
+- **Versión 18:** el agente espera a que llame el navegador, porque con algunos routers la conexión fallaba si empezaba antes.
