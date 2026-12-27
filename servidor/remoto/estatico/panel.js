@@ -41,3 +41,26 @@ async function actualizar() {
 actualizar();
 setInterval(actualizar, 10000);
 document.addEventListener('visibilitychange', actualizar);
+
+// --- Quitar un equipo: hay que escribir la palabra exacta ---
+
+const ventana = document.getElementById('quitar');
+if (ventana) {
+  const formulario = ventana.querySelector('form');
+  const aceptar = document.getElementById('quitar-aceptar');
+  const revisar = () => { aceptar.disabled = !formulario.checkValidity(); };
+
+  for (const boton of document.querySelectorAll('button.quitar')) {
+    boton.addEventListener('click', () => {
+      const fila = boton.closest('[data-equipo]');
+      formulario.elements.id.value = fila.dataset.equipo;
+      formulario.elements.confirmar.value = '';
+      document.getElementById('quitar-nombre').textContent = fila.querySelector('.nombre').textContent;
+      revisar();
+      ventana.showModal();
+      formulario.elements.confirmar.focus();
+    });
+  }
+  formulario.elements.confirmar.addEventListener('input', revisar);
+  document.getElementById('quitar-cancelar').addEventListener('click', () => ventana.close());
+}

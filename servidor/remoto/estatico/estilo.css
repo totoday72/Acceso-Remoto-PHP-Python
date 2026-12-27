@@ -83,3 +83,8 @@ th { color: var(--suave); font-weight: 600; }
 #abrir-teclado[aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); }
 @media (any-pointer: coarse) { #abrir-teclado { display: block; } }
 .registro { align-self: center; }
+/* Ventana para quitar un equipo */
+dialog { width: min(26rem, calc(100vw - 2rem)); padding: 1.25rem; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog h2 { margin-top: 0; overflow-wrap: anywhere; }
+dialog .botones { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1rem; }

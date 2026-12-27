@@ -145,7 +145,7 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 - La sesión del portal se cierra tras una hora sin usarlo, o 12 horas después de entrar.
 - Aun así, quien controlara tu hosting podría cambiar la página para robarte el PIN la próxima vez que lo
   escribas. Usa una contraseña única en el hosting y activa allí la verificación en dos pasos.
-- Si pierdes un equipo, pulsa **Quitar** en el portal.
+- Si pierdes un equipo, pulsa **Quitar** en el portal y escribe `Delete`, con la D mayúscula, para confirmarlo.
 - Si pierdes el teléfono, borra el archivo `datos-….sqlite` del hosting, crea el usuario otra vez y vuelve a
   enlazar los equipos.
 
@@ -206,3 +206,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 12:** botón para escribir con el teclado del teléfono.
 - **Versión 13:** el registro del agente se borra solo al llegar a 100 MB.
 - **Versión 13:** tamaño del registro de cada equipo en el portal y botón para borrarlo.
+- **Versión 14:** para quitar un equipo hay que escribir `Delete` en una ventana de confirmación.

@@ -10,6 +10,8 @@ if (!hay_usuario()) {
     exit;
 }
 
+const PALABRA_QUITAR = 'Delete'; // hay que escribirla tal cual para quitar un equipo
+
 $error = '';
 $vinculo = null;
 $accion = campo('accion');
@@ -67,7 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         if ($accion === 'quitar') {
-            consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
+            if (campo('confirmar') === PALABRA_QUITAR) {
+                consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
+            }
             header('Location: ' . enlace('index'));
             exit;
         }
@@ -137,12 +141,7 @@ cabecera('Mis equipos'); ?>
           <span class="registro" role="status">Comprobando…</span>
           <button disabled>Borrar registro</button></form>
       </details>
-      <details><summary>Quitar</summary>
-        <form method="post"><?= campo_csrf() ?>
-          <input type="hidden" name="accion" value="quitar">
-          <input type="hidden" name="id" value="<?= (int) $equipo['id'] ?>">
-          <button class="peligro">Sí, quitar este equipo</button></form>
-      </details>
+      <button class="peligro quitar" type="button">Quitar</button>
     </li>
     <?php endforeach ?>
   </ul>
@@ -166,5 +165,18 @@ cabecera('Mis equipos'); ?>
     </tbody></table></div>
   <?php endif ?>
 </main>
+<dialog id="quitar" aria-labelledby="quitar-titulo">
+  <form method="post"><?= campo_csrf() ?>
+    <input type="hidden" name="accion" value="quitar">
+    <input type="hidden" name="id">
+    <h2 id="quitar-titulo">Quitar «<span id="quitar-nombre"></span>»</h2>
+    <p>Ya no podrás conectarte a este equipo y se borrará su historial de conexiones. No se puede deshacer.</p>
+    <label>Escribe <strong><?= PALABRA_QUITAR ?></strong> para confirmar <small>con la D mayúscula</small>
+      <input name="confirmar" pattern="<?= PALABRA_QUITAR ?>" required autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false"></label>
+    <div class="botones"><button type="button" id="quitar-cancelar">Cancelar</button>
+      <button class="peligro" id="quitar-aceptar" disabled>Quitar equipo</button></div>
+  </form>
+</dialog>
 <script src="<?= estatico('panel.js') ?>"></script>
 </body></html>
