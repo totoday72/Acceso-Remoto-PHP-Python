@@ -31,11 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'UPDATE usuarios SET totp_ultimo = ? WHERE id = ? AND totp_ultimo < ?',
                 [$paso, $fila['id'], $paso]
             )->rowCount() === 1) {
-                intento_correcto();
-                session_regenerate_id(true);
-                $_SESSION['usuario'] = (int) $fila['id'];
-                $_SESSION['inicio'] = $_SESSION['actividad'] = time();
-                $_SESSION['csrf'] = bin2hex(random_bytes(32));
+                abrir_sesion((int) $fila['id']);
                 header('Location: ' . enlace('index'));
                 exit;
             }

@@ -4,7 +4,8 @@
         RewriteEngine On
         # Segunda barrera: la carpeta privada ya tiene la suya.
         RewriteRule ^privado(/|$) - [F]
-        RewriteRule ^(ver|instalar)$ $1.php [L]
+        RewriteRule (^|/)\.env - [F]
+        RewriteRule ^(ver|instalar|acceso)$ $1.php [L]
         SetEnv DIRECCIONES_LIMPIAS 1
     </IfModule>
 </IfModule>

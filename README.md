@@ -87,6 +87,20 @@ el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
 Se oye lo que suena en el equipo remoto. Se apaga con la casilla **Sonido** de la barra de arriba. El equipo necesita una
 salida de sonido activa, aunque no tenga altavoces encendidos.
 
+## Entrar desde otra app
+
+Si tienes otra app en PHP con su propio inicio de sesión, como un índice de proyectos, puede abrir el portal sin pedir
+otra vez la contraseña ni el código del teléfono. El PIN de cada equipo se sigue pidiendo.
+
+1. En el hosting, copia `privado/.env.ejemplo` con el nombre `.env`, en la misma carpeta, y pon en `ACCESO_CLAVE` 32
+   caracteres o más al azar.
+2. Abre `https://TU-DOMINIO/remoto/privado/.env` en el navegador. Debe dar **error 403**. Si ves la clave, borra el
+   archivo: tu hosting no protege esa carpeta.
+3. Copia `ejemplos/abrir-acceso-remoto.php` en tu otra app, ajusta las tres partes del principio y enlázalo.
+
+La clave no viaja por internet: tu app firma con ella un enlace que caduca en 45 segundos y sirve una sola vez. Quien pueda
+entrar en tu otra app podrá entrar al portal. Para apagarlo, borra el `.env`; para anular la clave, cámbiala.
+
 ## Qué no puede hacer
 
 - **Pantalla bloqueada o de inicio de sesión:** sin el servicio, no se ve ni se controla. Tras reiniciar, alguien tiene que
@@ -132,7 +146,7 @@ el consumo.
 
 ### Actualizar el portal
 
-Sube los archivos nuevos encima de los anteriores, menos `privado/config.php`, y no borres `datos-….sqlite`.
+Sube los archivos nuevos encima de los anteriores, menos `privado/config.php` y `privado/.env`, y no borres `datos-….sqlite`.
 Sube también `.htaccess`, el archivo que quita «.php» de las direcciones; algunos programas lo ocultan porque empieza por
 punto. Si en esa carpeta ya tenías un `.htaccess`, no lo reemplaces: añade estas líneas al final del tuyo.
 
@@ -166,3 +180,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 8:** mover el ratón sin pulsar gasta cerca de la mitad con 30 cuadros por segundo.
 - **Versión 8:** la tarjeta gráfica convierte los colores cuando puede y, si no, el procesador lo hace con menos trabajo.
 - **Versión 9:** flechas para cambiar de monitor en pantalla completa.
+- **Versión 10:** entrada desde otra app con un enlace firmado de un solo uso, sin contraseña ni código.

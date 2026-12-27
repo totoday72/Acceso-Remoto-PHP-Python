@@ -6,6 +6,7 @@ const MAX_FALLOS_TOTAL = 30;    // intentos fallidos entre todas las IP, sin con
 const VENTANA_FALLOS = 900;     // en 15 minutos
 const INACTIVIDAD = 3600;       // segundos sin usar el portal antes de pedir la contraseña
 const VIDA_SESION = 12 * 3600;  // aunque se use sin parar
+const VIDA_ENLACE = 60;         // segundos que sirve un enlace de entrada desde otra app
 const VIDA_SOLICITUD = 60;      // segundos que una solicitud espera al equipo
 
 // Opciones de imagen. Deben coincidir con las de video.py en el agente.
@@ -112,6 +113,11 @@ function bd(): PDO
             $pdo->exec('PRAGMA user_version = 2');
         }
         $pdo->exec('COMMIT');
+    }
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 3) {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS enlaces_usados (numero TEXT PRIMARY KEY, caduca INTEGER NOT NULL);
+            PRAGMA user_version = 3;');
     }
     return $pdo;
 }
@@ -273,6 +279,47 @@ function cuerpo_json(): array
 function ip(): string
 {
     return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+}
+
+/** Deja la sesión abierta para ese usuario, con identificadores nuevos. */
+function abrir_sesion(int $usuario): void
+{
+    intento_correcto();
+    session_regenerate_id(true);
+    $_SESSION['usuario'] = $usuario;
+    $_SESSION['inicio'] = $_SESSION['actividad'] = time();
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
+
+// --- Entrada desde otra app ---
+
+/** Lee un valor de privado/.env. Devuelve '' si no está. */
+function valor_env(string $nombre): string
+{
+    $lineas = @file(__DIR__ . '/.env', FILE_IGNORE_NEW_LINES) ?: [];
+    foreach ($lineas as $linea) {
+        // El Bloc de notas puede guardar una marca invisible al principio del archivo.
+        if (preg_match('/^(?:\xEF\xBB\xBF)?\s*' . preg_quote($nombre, '/') . '\s*=(.*)$/', $linea, $partes)) {
+            return trim($partes[1], " \t\r\"'");
+        }
+    }
+    return '';
+}
+
+/** Comprueba un enlace «caduca.numero.firma» y lo gasta: cada uno sirve una sola vez. */
+function enlace_valido(string $enlace, string $clave): bool
+{
+    if (!preg_match('/^(\d{10})\.([0-9a-f]{32})\.([0-9a-f]{64})$/D', $enlace, $partes)) {
+        return false;
+    }
+    [, $caduca, $numero, $firma] = $partes;
+    if (!hash_equals(hash_hmac('sha256', "acceso-remoto\n$caduca\n$numero", $clave), $firma)
+        || $caduca < time() || $caduca > time() + VIDA_ENLACE) {
+        return false;
+    }
+    consultar('DELETE FROM enlaces_usados WHERE caduca < ?', [time()]);
+    return consultar('INSERT OR IGNORE INTO enlaces_usados (numero, caduca) VALUES (?, ?)', [$numero, $caduca])
+        ->rowCount() === 1;
 }
 
 /** A quién se le cuentan los intentos: al navegador si ya entró antes, y si no, a su dirección de internet. */
