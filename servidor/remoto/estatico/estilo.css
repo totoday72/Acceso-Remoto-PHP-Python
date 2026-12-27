@@ -91,6 +91,33 @@ dialog .botones { display: flex; justify-content: flex-end; gap: .75rem; margin-
 /* Vista previa en la lista de equipos */
 .equipos .vista { flex: 0 0 8rem; line-height: 0; }
 .equipos .vista img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 4px; }
+/* Explorador de archivos */
+.explorador { width: min(60rem, calc(100vw - 1rem)); height: calc(100dvh - 1rem); max-width: none; max-height: none; padding: 0; }
+.explorador[open] { display: flex; flex-direction: column; }
+.explorador h2 { margin: 0; flex: 1; }
+.explorador .cabecera { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--borde); }
+.camino { display: flex; overflow-x: auto; padding: .5rem 1rem; flex: none; }
+.camino button { border: 0; background: none; padding: .25rem .4rem; color: var(--acento); }
+.camino button + button::before { content: '›'; margin-right: .8rem; color: var(--suave); }
+.camino [aria-current] { color: var(--texto); font-weight: 600; }
+.explorador .lista { flex: 1; min-height: 6rem; overflow: auto; padding: 0 1rem; }
+.explorador th { position: sticky; top: 0; background: var(--panel); }
+.explorador td { padding: .15rem .75rem .15rem 0; color: var(--suave); white-space: nowrap; }
+.explorador td:first-child { width: 100%; white-space: normal; }
+.explorador td button { border: 0; background: none; width: 100%; padding: .35rem 0 .35rem 1.9rem; text-align: left; white-space: normal; overflow-wrap: anywhere; position: relative; }
+.explorador td button:hover { text-decoration: underline; }
+.explorador td button::before { content: ''; position: absolute; left: .2rem; top: .6rem; width: 1.15rem; height: .9rem; border-radius: 2px; background: var(--acento); }
+.explorador td button.archivo::before { left: .35rem; top: .5rem; width: .85rem; height: 1.1rem; background: none; border: 1.5px solid var(--suave); }
+.explorador td button.unidad::before { background: none; border: 1.5px solid var(--acento); border-bottom-width: 5px; }
+.explorador .oculto { opacity: .6; }
+#explorador-mensaje { color: var(--suave); margin: 1rem; }
+#explorador-mensaje:empty { display: none; }
+.envios { list-style: none; margin: 0; padding: 0 1rem; max-height: 9.5rem; overflow: auto; border-top: 1px solid var(--borde); flex: none; }
+.envios li { display: flex; align-items: center; gap: .25rem 1rem; padding: .4rem 0; min-height: 3rem; }
+.envios li span:first-child { flex: 1; overflow-wrap: anywhere; }
+.envios .estado { color: var(--suave); }
+.envios .fallo .estado { color: var(--peligro); }
 @media (max-width: 40rem) {
+  .explorador th:nth-child(2), .explorador td:nth-child(2) { display: none; }
   .equipos .vista { flex-basis: 100%; }
 }

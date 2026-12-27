@@ -51,6 +51,7 @@ function terminar(motivo) {
   pulsadas.clear();
   clearTimeout(borrarAviso);
   portapapeles.cerrar();
+  archivos.cerrar();
   tactil.cerrar();
   teclado.mostrar(false);
   video.hidden = $('acciones').hidden = true;
@@ -123,6 +124,7 @@ async function conectar(pin) {
 
   canal = pc.createDataChannel('control');
   portapapeles.abrir(pc.createDataChannel('datos'));
+  archivos.abrir(pc.createDataChannel('archivos'));
   canal.onclose = () => { if (vigente()) terminar('Se cerró la conexión.'); };
   canal.onmessage = async (e) => {
     const m = JSON.parse(e.data);
@@ -183,6 +185,7 @@ async function conectar(pin) {
 function empezar({ monitores, funciones = [] }) {
   listo = true;
   portapapeles.disponible = funciones.includes('portapapeles'); // los agentes anteriores a la versión 6 no lo tienen
+  archivos.disponible = funciones.includes('archivos'); // desde la versión 17
   $('pin').value = '';
   $('estado').textContent = 'Conectado';
   $('acceso').hidden = true;
@@ -197,6 +200,7 @@ function empezar({ monitores, funciones = [] }) {
   pulso = setInterval(() => enviar({ t: 'pulso' }), 3000);
   video.play().catch(() => {});
   video.focus();
+  if (location.hash === '#archivos') archivos.abrirVentana(); // se llegó con el botón Archivos de la lista
 }
 
 $('acceso').addEventListener('submit', (e) => {

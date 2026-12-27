@@ -128,6 +128,7 @@ cabecera('Mis equipos'); ?>
       <span class="nombre"><?= h($equipo['nombre']) ?></span>
       <span class="estado">Comprobando…</span>
       <a class="boton principal" href="<?= enlace('ver', 'id=' . (int) $equipo['id']) ?>">Conectar</a>
+      <a class="boton" href="<?= enlace('ver', 'id=' . (int) $equipo['id']) ?>#archivos">Archivos</a>
       <details><summary>Imagen</summary>
         <form method="post" class="linea"><?= campo_csrf() ?>
           <input type="hidden" name="accion" value="imagen">

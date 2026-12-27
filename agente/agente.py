@@ -29,6 +29,7 @@ import actualizar
 import escritorio
 import permisos
 import vista
+from archivos import Archivos
 from pantalla import Pantalla
 from transferencia import Transferencia
 
@@ -216,6 +217,7 @@ class Conexion:
         self.pantalla = Pantalla()
         self.sonido = None
         self.transferencia = None
+        self.archivos = None
         self.tareas = set()
 
     def lanzar(self, corrutina):
@@ -230,6 +232,7 @@ class Conexion:
         from video import Pista
 
         self.transferencia = Transferencia(self, self.agente.portapapeles, CARPETA_RECIBIDOS)
+        self.archivos = Archivos(self)
         self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in self.solicitud["ice"]]))
         h264 = "h264/90000" in self.solicitud["oferta"].lower()
         self.pista = Pista(self.pantalla, self.avisar_captura, h264)
@@ -238,6 +241,9 @@ class Conexion:
         def _(canal):
             if canal.label == "datos" and self.transferencia.canal is None:
                 self.transferencia.abrir(canal)
+                return
+            if canal.label == "archivos" and self.archivos.canal is None:
+                self.archivos.abrir(canal)
                 return
             if self.canal is not None:
                 return
@@ -350,7 +356,7 @@ class Conexion:
         await self.agente.activar(self)
         self.ultimo_pulso = time.monotonic()
         lista = await self.pantalla.en_hilo(self.pantalla.monitores)
-        self.enviar(t="listo", funciones=["portapapeles", "sonido"],
+        self.enviar(t="listo", funciones=["portapapeles", "sonido", "archivos"],
                     monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})" for i, m in enumerate(lista)])
         self.autorizada = self.pista.autorizada = True
         self.pista.despertar()
@@ -425,6 +431,8 @@ class Conexion:
         self.agente.olvidar(self)
         if self.transferencia:
             self.transferencia.cerrar()
+        if self.archivos:
+            self.archivos.cerrar()
         if self.sonido:
             self.sonido.stop()
         await self.pc.close()

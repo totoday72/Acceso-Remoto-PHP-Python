@@ -124,6 +124,25 @@ el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
   al enviar otros.
 - Para dejar de compartir, por ejemplo antes de copiar una contraseña, desmarca **Portapapeles** en la barra de arriba.
 
+### Ver, descargar y enviar archivos
+
+El botón **Archivos** abre el explorador del otro equipo: sus carpetas personales y todas sus unidades. Está en la lista de
+equipos, donde primero pide el PIN, y en la barra de arriba durante la conexión. Necesita la versión 17 del agente.
+
+![Explorador de archivos con una descarga terminada y un envío en marcha](imagenes/explorador.png)
+
+- **Descargar:** pulsa un archivo y llega a tu carpeta de descargas. Con más de 200 MB, Chrome y Edge en computadora
+  preguntan antes dónde guardarlo.
+- **Enviar:** pulsa **Enviar archivos** o arrástralos hasta el explorador. Llegan a la carpeta Descargas del otro equipo.
+  Si ya hay uno con ese nombre, el nuevo se llama «foto (1).jpg»; nunca reemplaza al que había.
+- Puedes cerrar el explorador y seguir usando la pantalla mientras se copian. No cierres la página ni te desconectes hasta
+  que terminen, porque lo que quede a medias se cancela.
+- Las carpetas no se descargan ni se envían enteras: comprímelas antes.
+- No borra, mueve ni cambia nada de lo que ya hay en el otro equipo.
+- Los archivos van directos entre los dos equipos, sin pasar por el hosting. El registro del agente anota cuáles se copiaron.
+- Con el servicio de Windows se ven también carpetas que solo abre un administrador, pero pueden faltar las unidades de red
+  que conectó el usuario. Para enviar, alguien tiene que haber iniciado sesión en ese equipo.
+
 ### Sonido
 
 Se oye lo que suena en el equipo remoto. Se apaga con la casilla **Sonido** de la barra de arriba. El equipo necesita una
@@ -299,3 +318,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 16:** «Desconectar ahora», en el menú del icono, ya se puede pulsar cuando hay alguien conectado.
 - **Versión 17:** el menú del icono dice qué versión está instalada, junto al resultado de la última comprobación.
 - **Versión 17:** el portal enseña cómo quedó la pantalla de cada equipo en la última conexión, y se puede apagar en el icono.
+- **Versión 17:** explorador de archivos en el portal, para descargar de cualquier unidad y enviar a la carpeta Descargas.

@@ -24,6 +24,7 @@ cabecera($equipo['nombre'], 'visor'); ?>
     <button id="descargar" class="principal" hidden></button>
     <button id="pegar" title="Escribe en el otro equipo el texto que tienes copiado aquí">Escribir lo copiado</button>
     <button id="tareas">Administrador de tareas</button>
+    <button id="archivos">Archivos</button>
     <button id="completa">Pantalla completa</button>
     <button id="cortar" class="peligro">Desconectar</button>
   </span>
@@ -47,8 +48,23 @@ cabecera($equipo['nombre'], 'visor'); ?>
     <p class="aviso error" id="error" role="alert" hidden></p>
   </form>
 </main>
+<dialog class="explorador" id="explorador" aria-labelledby="explorador-titulo">
+  <div class="cabecera">
+    <h2 id="explorador-titulo">Archivos de «<?= h($equipo['nombre']) ?>»</h2>
+    <button class="principal" id="explorador-enviar" title="Llegan a la carpeta Descargas del otro equipo">Enviar archivos</button>
+    <button id="explorador-cerrar">Cerrar</button>
+    <input type="file" id="explorador-elegir" multiple hidden>
+  </div>
+  <nav class="camino" id="explorador-camino" aria-label="Carpeta"></nav>
+  <div class="lista">
+    <table><thead><tr><th>Nombre</th><th>Modificado</th><th>Tamaño</th></tr></thead><tbody id="explorador-filas"></tbody></table>
+    <p id="explorador-mensaje" role="status"></p>
+  </div>
+  <ul class="envios" id="explorador-envios"></ul>
+</dialog>
 <script src="<?= estatico('visor.js') ?>"></script>
 <script src="<?= estatico('portapapeles.js') ?>"></script>
+<script src="<?= estatico('archivos.js') ?>"></script>
 <script src="<?= estatico('tactil.js') ?>"></script>
 <script src="<?= estatico('teclado.js') ?>"></script>
 </body></html>
