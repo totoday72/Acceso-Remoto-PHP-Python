@@ -24,6 +24,7 @@ const tactil = (() => {
   let trasToque = false;
   let porEnviar = null;
   let giro = { x: 0, y: 0 };
+  let subida = 0; // píxeles que sube la imagen para que el teclado no tape el cursor
 
   /** Rectángulo que ocupa la imagen dentro del vídeo, sin las franjas negras. */
   function imagen() {
@@ -34,7 +35,27 @@ const tactil = (() => {
     return { ancho, alto, x: caja.left + (caja.width - ancho) / 2, y: caja.top + (caja.height - alto) / 2 };
   }
 
+  /** Con el teclado abierto, sube la imagen lo justo para que el cursor quede en la parte que sigue a la vista. */
+  function subirImagen() {
+    const vista = window.visualViewport;
+    if (!vista || !video.videoWidth) return;
+    let nueva = 0;
+    const abajo = vista.offsetTop + vista.height;
+    const caja = lienzo.getBoundingClientRect();
+    if (teclado.abierto() && abajo < caja.bottom - 1) {
+      const { y, alto } = imagen();
+      const arriba = Math.max(caja.top, vista.offsetTop);
+      const sinSubir = y + subida;
+      const centrada = sinSubir + punto.y * alto - (arriba + abajo) / 2;
+      nueva = Math.max(0, Math.min(centrada, sinSubir + alto - abajo));
+    }
+    if (nueva === subida) return;
+    subida = nueva;
+    video.style.translate = `0 ${-subida}px`;
+  }
+
   function dibujar() {
+    subirImagen();
     if (cursor.hidden || !video.videoWidth) return;
     const { x, y, ancho, alto } = imagen();
     cursor.style.left = `${x + punto.x * ancho}px`;
@@ -157,8 +178,11 @@ const tactil = (() => {
   video.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') cursor.hidden = true; });
   video.addEventListener('resize', dibujar);
   new ResizeObserver(dibujar).observe(video);
+  window.visualViewport?.addEventListener('resize', dibujar);
+  window.visualViewport?.addEventListener('scroll', dibujar);
 
   return {
+    dibujar,
     cerrar() {
       clearTimeout(espera);
       cancelAnimationFrame(porEnviar);
@@ -167,6 +191,7 @@ const tactil = (() => {
       ultimoToque = 0;
       cursor.hidden = true;
       punto.x = punto.y = 0.5;
+      dibujar();
     },
   };
 })();

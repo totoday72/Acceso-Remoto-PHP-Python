@@ -1,7 +1,8 @@
 'use strict';
 // Teclado del teléfono: un cuadro de texto invisible recibe lo que se escribe y se manda al otro equipo.
 // Los teclados de los móviles no avisan de cada tecla y además corrigen palabras ya escritas. Por eso se compara
-// lo que había con lo que hay: lo que falta se borra allá y lo nuevo se escribe. Usa $, enviar y avisar de visor.js.
+// lo que había con lo que hay: lo que falta se borra allá y lo nuevo se escribe.
+// Usa $ y enviar de visor.js, y tactil.js.
 
 const teclado = (() => {
   // Con el cuadro vacío, la tecla de borrar no avisaría. Este relleno le da siempre algo que borrar.
@@ -51,8 +52,28 @@ const teclado = (() => {
     pulsar(e.key);
   });
 
-  cuadro.addEventListener('focus', () => { reiniciar(); boton.setAttribute('aria-pressed', 'true'); });
-  cuadro.addEventListener('blur', () => { componiendo = false; boton.setAttribute('aria-pressed', 'false'); });
+  let altoLibre = 0;   // alto a la vista antes de abrir el teclado
+  let visto = false;   // el teclado ya ocupó su sitio
+  cuadro.addEventListener('focus', () => {
+    altoLibre = window.visualViewport?.height ?? 0;
+    visto = false;
+    reiniciar();
+    boton.setAttribute('aria-pressed', 'true');
+    tactil.dibujar();
+  });
+  cuadro.addEventListener('blur', () => {
+    componiendo = false;
+    boton.setAttribute('aria-pressed', 'false');
+    tactil.dibujar();
+  });
+
+  // El botón Atrás del móvil esconde el teclado sin avisar: se nota porque la vista recupera su alto.
+  window.visualViewport?.addEventListener('resize', () => {
+    if (document.activeElement !== cuadro) return;
+    const alto = window.visualViewport.height;
+    if (alto < altoLibre * 0.8) visto = true;
+    else if (visto) cuadro.blur();
+  });
 
   boton.addEventListener('mousedown', (e) => e.preventDefault()); // no quita el teclado antes de tiempo
   boton.addEventListener('click', () => {
@@ -62,6 +83,7 @@ const teclado = (() => {
   });
 
   return {
+    abierto: () => document.activeElement === cuadro,
     /** Al hacer clic en otro sitio, lo escrito antes ya no se puede corregir. */
     olvidar() { if (document.activeElement === cuadro) reiniciar(); },
     mostrar(si) {

@@ -104,6 +104,7 @@ Con **Pantalla completa** la imagen se ve más grande.
 
 Para escribir, haz clic donde quieras el texto y toca el botón del teclado, arriba a la izquierda de la imagen. Funcionan
 las tildes, los emojis, el autocorrector, borrar e Intro. Otro toque en el botón lo cierra.
+Si el teclado tapa el cursor, la imagen sube sola.
 
 ## Entrar desde otra app
 
