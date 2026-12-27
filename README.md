@@ -176,6 +176,7 @@ anteriores, pero un agente de la versión 7 con el portal viejo responde siempre
 
 El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`, o en
 `C:\Program Files\AccesoRemoto\datos` si usas el servicio. Anota dónde cae cada clic, pero no lo que escribes.
+Al llegar a 100 MB se borra solo y empieza de nuevo.
 Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 
 ## Cambios
@@ -202,3 +203,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 10:** entrada desde otra app con un enlace firmado de un solo uso, sin contraseña ni código.
 - **Versión 11:** control desde el teléfono con un cursor virtual.
 - **Versión 12:** botón para escribir con el teclado del teléfono.
+- **Versión 13:** el registro del agente se borra solo al llegar a 100 MB.

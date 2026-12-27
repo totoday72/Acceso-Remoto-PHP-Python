@@ -7,13 +7,13 @@ Uso:
     python agente.py quitar        borra la configuración y el inicio automático
 """
 import asyncio
+import contextlib
 import ctypes
 import getpass
 import hashlib
 import hmac
 import json
 import logging
-import logging.handlers
 import os
 import re
 import secrets
@@ -46,8 +46,27 @@ MAX_FALLOS_PIN = 5
 BLOQUEO_PIN = 900        # segundos sin aceptar conexiones tras demasiados PIN malos
 LIMITE_ACCESO = 45       # segundos para completar la conexión y el PIN
 LIMITE_PULSO = 15        # segundos sin noticias del visor antes de cortar
+MAX_REGISTRO = 100_000_000  # al llegar a este tamaño en bytes, agente.log se borra y empieza de nuevo
 
 log = logging.getLogger("agente")
+
+
+# ---------------------------------------------------------------- Registro
+
+class Registro(logging.FileHandler):
+    """Guarda el registro en un solo archivo, que se vacía al llegar al tamaño máximo."""
+
+    def emit(self, linea):
+        if self.stream.tell() >= MAX_REGISTRO:
+            self.vaciar()
+        super().emit(linea)
+
+    def vaciar(self):
+        with self.lock:
+            self.stream.truncate(0)
+            self.stream.seek(0)
+        with contextlib.suppress(OSError):
+            Path(self.baseFilename + ".1").unlink(missing_ok=True)  # la copia que dejaban las versiones anteriores
 
 
 # ---------------------------------------------------------------- Portal
@@ -604,10 +623,8 @@ def main():
         return mostrar_error("Este usuario de Windows todavía no tiene el agente configurado. Abre instalar.bat.")
     if not COMO_SERVICIO and not ser_el_unico(orden == "reemplazar"):
         return mostrar_error("El agente ya está abierto. Busca su icono junto al reloj; puede estar dentro de la flecha ^.")
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.handlers.RotatingFileHandler(CARPETA / "agente.log", maxBytes=500_000,
-                                                       backupCount=1, encoding="utf-8")])
+    registro = Registro(CARPETA / "agente.log", encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", handlers=[registro])
     logging.getLogger("aioice").setLevel(logging.WARNING)
     log.info("agente abierto (%s)", "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
     agente = Agente(json.loads(CONFIG.read_text(encoding="utf-8")))
