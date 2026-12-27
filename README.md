@@ -242,6 +242,25 @@ el consumo.
 
 ### Actualizar el portal
 
+Desde la versión 19, el portal también se actualiza solo con lo que haya en la rama `main` de este repositorio. Abajo del
+todo, en la lista de equipos, se ven su versión y el resultado de la última comprobación.
+
+![Versión del portal, casilla para actualizar automáticamente y botón para buscar ahora](imagenes/version-del-portal.png)
+
+- Lo comprueba una vez por hora, mientras haya algún equipo encendido con el agente abierto. **Buscar ahora** lo hace en ese
+  momento, aunque la casilla esté apagada.
+- Se apaga con la casilla **Actualizar automáticamente**. Viene activada.
+- No toca `config.php`, `.env` ni la base de datos. Si cambiaste un `.htaccess`, lo respeta y lo avisa ahí mismo.
+- Antes de cambiar nada comprueba la descarga entera. Después prueba la versión nueva y, si no responde bien, repone la
+  anterior. También la repone si el hosting corta el cambio a la mitad.
+- Necesita que el hosting deje a PHP escribir en la carpeta del portal y conectarse a GitHub. Si no lo permite, lo dice ahí
+  y hay que subir los archivos a mano.
+
+El portal y los agentes se actualizan por separado y cada uno tiene su número de versión. Pueden pasar hasta una hora con
+versiones distintas, y no pasa nada: lo nuevo aparece cuando los dos lo tienen.
+
+#### A mano
+
 Sube los archivos nuevos encima de los anteriores, menos `privado/config.php` y `privado/.env`, y no borres `datos-….sqlite`.
 Sube también `.htaccess`, el archivo que quita «.php» de las direcciones; algunos programas lo ocultan porque empieza por
 punto. Si en esa carpeta ya tenías un `.htaccess`, no lo reemplaces: añade estas líneas al final del tuyo.
@@ -264,8 +283,9 @@ repositorio y los instala solo. Los descarga directamente de GitHub, no del port
 - Funciona igual con el servicio de Windows. Lo que hizo queda en `actualizacion\actualizar.log`, junto a `agente.log`.
 - Una carpeta que sea una copia de trabajo de Git no se actualiza sola.
 
-Todo lo que se suba a `main` acaba ejecutándose en tus equipos, y con el servicio, con permisos totales. Protege tu cuenta de
-GitHub con la verificación en dos pasos.
+Todo lo que se suba a `main` acaba ejecutándose en tus equipos, y con el servicio, con permisos totales. También acaba en tu
+portal, que es la página donde escribes los PIN. Quien pueda escribir en `main` podría controlarlo todo, así que protege tu
+cuenta de GitHub con la verificación en dos pasos.
 
 ### Si el repositorio es privado
 
@@ -277,7 +297,7 @@ Los agentes necesitan una clave que solo permita leerlo. Si es público, no hace
 2. Ponla en `GITHUB_CLAVE`, en el archivo `privado/.env` del portal. Si no lo tienes, copia `.env.ejemplo` con ese nombre.
 3. Abre `https://TU-DOMINIO/remoto/privado/.env` en el navegador. Debe dar **error 403**.
 
-El portal se la entrega a tus agentes, que no la guardan. Cuando caduque, crea otra y cámbiala ahí.
+El portal la usa para actualizarse y se la entrega a tus agentes, que no la guardan. Cuando caduque, crea otra y cámbiala ahí.
 
 ## Problemas
 
@@ -325,3 +345,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 17:** explorador de archivos en el portal, para descargar de cualquier unidad y enviar a la carpeta Descargas.
 - **Versión 18:** el agente espera a que llame el navegador, porque con algunos routers la conexión fallaba si empezaba antes.
 - **Versión 18:** el portal reintenta solo la conexión hasta 3 veces y el historial dice qué red impide el camino directo.
+- **Versión 19:** el portal muestra su versión, se actualiza solo desde GitHub y repone la anterior si la nueva falla.
