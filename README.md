@@ -8,6 +8,11 @@ Controla tus equipos Windows desde el navegador, pasando por tu propio hosting.
 El hosting solo pone en contacto a los dos equipos. La imagen, el sonido, el teclado y lo que copias van cifrados
 directamente de uno a otro con WebRTC y no pasan por el hosting.
 
+![El navegador y el agente hablan con el portal para encontrarse; después la imagen y el control van directos entre los dos](imagenes/como-funciona.png)
+
+Las capturas de esta guía son de un portal de ejemplo y de un equipo de prueba con Wine, así que en tu Windows el escritorio
+y las ventanas se ven distintos. Los esquemas y el texto del instalador son dibujos.
+
 ## 1. Subir el portal al hosting
 
 Necesitas PHP 7.4 o posterior con SQLite (`pdo_sqlite`) y **HTTPS activado**.
@@ -18,8 +23,15 @@ Necesitas PHP 7.4 o posterior con SQLite (`pdo_sqlite`) y **HTTPS activado**.
 2. Sube la carpeta `remoto` a `public_html`.
 3. Entra en `https://TU-DOMINIO/remoto/` y crea tu usuario. Necesitas una app de códigos en el teléfono,
    como Google Authenticator.
+
+   <img src="imagenes/crear-usuario.png" alt="Formulario para crear el usuario, con la clave para la app de códigos" width="380">
+
 4. Comprueba que la carpeta privada está cerrada: `https://TU-DOMINIO/remoto/privado/config.php` debe dar
    error 403. Si no lo da, pon en `carpeta_datos` una ruta fuera de `public_html`.
+
+A partir de ahí, para entrar se piden el usuario, la contraseña y el código del teléfono:
+
+<img src="imagenes/entrar.png" alt="Pantalla para entrar, con usuario, contraseña y código de 6 números" width="380">
 
 ## 2. Instalar el agente en cada equipo
 
@@ -27,10 +39,17 @@ Necesitas PHP 7.4 o posterior con SQLite (`pdo_sqlite`) y **HTTPS activado**.
 2. Copia la carpeta `agente` a un sitio fijo, por ejemplo dentro de Documentos. Si la mueves después,
    vuelve a abrir `instalar.bat`.
 3. En el portal, escribe el nombre del equipo y pulsa **Obtener código**.
+
+   ![El portal muestra una sola vez el código del equipo nuevo](imagenes/codigo-del-equipo.png)
+
 4. Abre `instalar.bat` y responde: la dirección del portal, el código y un PIN para ese equipo.
+
+   ![Preguntas del instalador: dirección, código, PIN y si hay que pedir permiso](imagenes/instalar-agente.png)
 
 Queda un icono verde junto al reloj, que se pone rojo mientras alguien está conectado. Con el botón derecho
 puedes cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesión en Windows.
+
+<img src="imagenes/menu-del-icono.png" alt="Menú del icono: Desconectar ahora, Actualizar automáticamente y Salir" width="450">
 
 Una vez instalado ya no necesitas `instalar.bat`:
 
@@ -45,6 +64,8 @@ Abre `instalar-servicio.bat` y acepta el permiso de administrador. Necesita el a
 `instalar.bat`. El agente pasa a ser un servicio que arranca con Windows, antes de iniciar sesión, y también
 controla los avisos de administrador. Desde entonces no hace falta ningún otro `.bat`.
 
+![El agente normal no controla el inicio de sesión ni los avisos de administrador; el servicio sí](imagenes/servicio.png)
+
 - Tras cambiar el PIN o el código con `instalar.bat`, o al actualizar los archivos, abre otra vez `instalar-servicio.bat`.
 - Al cerrar sesión en Windows la conexión se corta. Vuelve a conectarte pasados unos 10 segundos.
 - Si elegiste pedir permiso en la pantalla, alguien tendrá que aceptarlo, también tras reiniciar.
@@ -57,11 +78,21 @@ Con el servicio, el agente tiene permisos totales sobre ese equipo. Usa un PIN l
 Entra al portal desde Chrome o Edge, pulsa **Conectar** y escribe el PIN del equipo. Tarda unos segundos,
 porque cada equipo pregunta al portal cada 4 segundos.
 
+![Lista de equipos, con su estado y las últimas conexiones](imagenes/mis-equipos.png)
+
+<img src="imagenes/pin.png" alt="Petición del PIN del equipo" width="300">
+
+Al conectar aparece la pantalla del equipo, con los controles arriba:
+
+![Visor conectado: controles arriba y el escritorio remoto debajo](imagenes/conectado.png)
+
 En pantalla completa también se envían Alt+Tab, Ctrl+W y la tecla Windows.
 Para salir, mantén pulsada la tecla Esc.
 
 Si el equipo tiene varios monitores, acerca el ratón al lado izquierdo o derecho de la pantalla completa: aparece una
 flecha para pasar al monitor anterior o al siguiente.
+
+![Pantalla completa con la flecha para pasar al monitor siguiente](imagenes/monitores.png)
 
 ### Copiar y pegar
 
@@ -71,6 +102,8 @@ Los dos equipos comparten el portapapeles mientras estás conectado: textos, im�
   archivos hasta la pantalla remota y pegarlos después en la carpeta que quieras.
 - **Del remoto a tu equipo:** copia allí el texto o la imagen y pégalo aquí. Si copias archivos, aparece arriba el botón
   **Descargar**, y llegan a tu carpeta de descargas. Varios archivos o una carpeta llegan juntos en un ZIP.
+
+  ![Botón Descargar en la barra de arriba, con el nombre del archivo copiado](imagenes/descargar.png)
 
 La primera vez, el navegador pregunta si la página puede ver el portapapeles. Acéptalo para poder pegar allí también con
 el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
@@ -91,6 +124,8 @@ salida de sonido activa, aunque no tenga altavoces encendidos.
 
 La pantalla táctil funciona como el panel de un portátil: mueve un cursor virtual y todo ocurre donde está ese cursor.
 
+![Los seis gestos con los dedos](imagenes/gestos.png)
+
 | Gesto | Qué hace |
 |---|---|
 | Mover un dedo | Mueve el cursor. Despacio va más fino |
@@ -99,6 +134,9 @@ La pantalla táctil funciona como el panel de un portátil: mueve un cursor virt
 | Mantener pulsado (0,3 s) | Clic derecho |
 | Un toque y, enseguida, arrastrar | Arrastra con el botón izquierdo |
 | Dos dedos arriba o abajo | Desplaza, como la rueda |
+
+<img src="imagenes/telefono.png" alt="Visor en un teléfono en vertical, con el botón del teclado y el cursor virtual" width="260">
+<img src="imagenes/telefono-horizontal.png" alt="Visor en un teléfono en horizontal y a pantalla completa" width="560">
 
 Con **Pantalla completa** la imagen se ve más grande.
 
@@ -110,6 +148,8 @@ Si el teclado tapa el cursor, la imagen sube sola.
 
 Si tienes otra app en PHP con su propio inicio de sesión, como un índice de proyectos, puede abrir el portal sin pedir
 otra vez la contraseña ni el código del teléfono. El PIN de cada equipo se sigue pidiendo.
+
+![Tu otra app firma un enlace de un solo uso y el portal lo comprueba](imagenes/otra-app.png)
 
 1. En el hosting, copia `privado/.env.ejemplo` con el nombre `.env`, en la misma carpeta, y pon en `ACCESO_CLAVE` 32
    caracteres o más al azar.
@@ -146,6 +186,9 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 - Aun así, quien controlara tu hosting podría cambiar la página para robarte el PIN la próxima vez que lo
   escribas. Usa una contraseña única en el hosting y activa allí la verificación en dos pasos.
 - Si pierdes un equipo, pulsa **Quitar** en el portal y escribe `Delete`, con la D mayúscula, para confirmarlo.
+
+  ![Ventana que pide escribir Delete antes de quitar un equipo](imagenes/quitar.png)
+
 - Si pierdes el teléfono, borra el archivo `datos-….sqlite` del hosting, crea el usuario otra vez y vuelve a
   enlazar los equipos.
 
@@ -153,6 +196,8 @@ uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que 
 
 En el portal, abre **Imagen** en cada equipo para elegir la calidad y los cuadros por segundo. También se pueden
 cambiar durante la conexión, en la barra de arriba, y quedan guardados.
+
+![Calidad y cuadros por segundo de un equipo](imagenes/calidad.png)
 
 - **Calidad:** Baja reduce la imagen a 1280 puntos de ancho; Media, Alta y Máxima dan un texto cada vez más nítido y
   usan más internet. Si la red pierde datos, el agente baja la calidad por su cuenta y la recupera después.
@@ -176,6 +221,8 @@ anteriores, pero un agente de la versión 7 con el portal viejo responde siempre
 
 Desde la versión 15, cada agente busca cambios una vez por hora en la carpeta `agente` de la rama `main` de este
 repositorio y los instala solo. Los descarga directamente de GitHub, no del portal.
+
+![Pasos de la actualización: revisa, descarga, espera y cambia; si falla, vuelve la versión anterior](imagenes/actualizar-agentes.png)
 
 - Se apaga y se enciende en cada equipo con el botón derecho sobre el icono junto al reloj: **Actualizar automáticamente**.
   Viene activada. Debajo se ve el resultado de la última comprobación, y al volver a marcarla busca en ese momento.
@@ -206,6 +253,9 @@ El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`, o en
 `C:\Program Files\AccesoRemoto\datos` si usas el servicio. Anota dónde cae cada clic, pero no lo que escribes.
 Al llegar a 100 MB se borra solo y empieza de nuevo. Para borrarlo antes, abre **Registro** en ese equipo, en el portal:
 ahí se ve cuánto ocupa y está el botón **Borrar registro**.
+
+![Tamaño del registro de un equipo y botón para borrarlo](imagenes/registro.png)
+
 Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 
 ## Cambios
