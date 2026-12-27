@@ -119,6 +119,17 @@ function bd(): PDO
             CREATE TABLE IF NOT EXISTS enlaces_usados (numero TEXT PRIMARY KEY, caduca INTEGER NOT NULL);
             PRAGMA user_version = 3;');
     }
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 4) {
+        $pdo->exec('BEGIN IMMEDIATE');
+        if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 4) {
+            // registro: bytes que ocupa agente.log, o -1 si el agente es anterior y no lo dice.
+            $pdo->exec('ALTER TABLE equipos ADD COLUMN registro INTEGER NOT NULL DEFAULT -1');
+            // borrar_registro: número de la petición de borrado que falta por cumplir, o 0.
+            $pdo->exec('ALTER TABLE equipos ADD COLUMN borrar_registro INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('PRAGMA user_version = 4');
+        }
+        $pdo->exec('COMMIT');
+    }
     return $pdo;
 }
 

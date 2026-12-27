@@ -54,7 +54,7 @@ log = logging.getLogger("agente")
 # ---------------------------------------------------------------- Registro
 
 class Registro(logging.FileHandler):
-    """Guarda el registro en un solo archivo, que se vacía al llegar al tamaño máximo."""
+    """Guarda el registro en un solo archivo, que se vacía al llegar al tamaño máximo o cuando se pide."""
 
     def emit(self, linea):
         if self.stream.tell() >= MAX_REGISTRO:
@@ -67,6 +67,10 @@ class Registro(logging.FileHandler):
             self.stream.seek(0)
         with contextlib.suppress(OSError):
             Path(self.baseFilename + ".1").unlink(missing_ok=True)  # la copia que dejaban las versiones anteriores
+
+    def ocupa(self):
+        with self.lock:
+            return self.stream.tell()
 
 
 # ---------------------------------------------------------------- Portal
@@ -425,11 +429,12 @@ def preguntar_permiso(ip):
 # ---------------------------------------------------------------- Agente
 
 class Agente:
-    def __init__(self, config):
+    def __init__(self, config, registro):
         from entrada import Entrada
         from portapapeles import Portapapeles
 
         self.config = config
+        self.registro = registro
         self.portal = Portal(config)
         self.entrada = Entrada()
         self.portapapeles = Portapapeles()
@@ -484,11 +489,18 @@ class Agente:
         self.bucle = asyncio.get_running_loop()
         self.fin = asyncio.Event()
         threading.Thread(target=self.esperar_reemplazo, daemon=True).start()
-        espera, estado = 4, None
+        espera, estado, borrado = 4, None, 0
         while not self.fin.is_set():
             try:
-                datos = await asyncio.to_thread(self.portal.pedir, "agente_consultar")
+                datos = await asyncio.to_thread(self.portal.pedir, "agente_consultar",
+                                                {"registro": self.registro.ocupa(), "borrado": borrado})
                 espera = datos["esperar"]
+                # Cada petición lleva un número. Se repite hasta que el portal sabe que ya se cumplió.
+                if datos.get("borrar_registro", 0) not in (0, borrado):
+                    self.registro.vaciar()
+                    log.info("registro borrado desde el portal")
+                    borrado = datos["borrar_registro"]
+                    espera = 1
                 nuevo = "En espera"
                 if datos["solicitud"]:
                     if self.pin_bloqueado():
@@ -627,7 +639,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", handlers=[registro])
     logging.getLogger("aioice").setLevel(logging.WARNING)
     log.info("agente abierto (%s)", "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
-    agente = Agente(json.loads(CONFIG.read_text(encoding="utf-8")))
+    agente = Agente(json.loads(CONFIG.read_text(encoding="utf-8")), registro)
     agente.ejecutar()
     if COMO_SERVICIO:
         sys.exit(CODIGO_CERRADO if agente.cerrado_a_mano else 0)

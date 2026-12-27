@@ -34,7 +34,18 @@ function texto($valor, int $maximo): string
 
 if ($accion === 'agente_consultar' && $es_post) {
     $id = agente_actual();
-    $respuesta = ['esperar' => max(2, (int) config('segundos_consulta')), 'solicitud' => null];
+    $datos = cuerpo_json();
+    if (is_int($datos['registro'] ?? null)) {
+        consultar('UPDATE equipos SET registro = ? WHERE id = ? AND registro <> ?',
+            [$datos['registro'], $id, $datos['registro']]);
+    }
+    $borrar = (int) consultar('SELECT borrar_registro FROM equipos WHERE id = ?', [$id])->fetchColumn();
+    if ($borrar && ($datos['borrado'] ?? null) === $borrar) {
+        consultar('UPDATE equipos SET borrar_registro = 0 WHERE id = ? AND borrar_registro = ?', [$id, $borrar]);
+        $borrar = 0;
+    }
+    $respuesta = ['esperar' => max(2, (int) config('segundos_consulta')), 'solicitud' => null,
+        'borrar_registro' => $borrar];
     $fila = consultar(
         "SELECT id, oferta, ip FROM sesiones WHERE equipo_id = ? AND estado = 'pendiente' AND creado > ?
          ORDER BY creado DESC LIMIT 1",
@@ -85,9 +96,10 @@ session_write_close(); // libera el archivo de sesión para no bloquear otras pe
 if ($accion === 'equipos') {
     $limite = max(2, (int) config('segundos_consulta')) + 30;
     $lista = [];
-    foreach (consultar('SELECT id, visto FROM equipos') as $fila) {
+    foreach (consultar('SELECT id, visto, registro, borrar_registro FROM equipos') as $fila) {
         $lista[] = ['id' => (int) $fila['id'], 'visto' => (int) $fila['visto'],
-            'conectado' => time() - (int) $fila['visto'] < $limite];
+            'conectado' => time() - (int) $fila['visto'] < $limite,
+            'registro' => (int) $fila['registro'], 'borrando' => (bool) $fila['borrar_registro']];
     }
     responder(['equipos' => $lista]);
 }

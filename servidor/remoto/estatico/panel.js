@@ -4,17 +4,37 @@ for (const t of document.querySelectorAll('time[data-momento]')) {
   t.textContent = new Date(t.dataset.momento * 1000).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+function tamano(bytes) {
+  const [valor, unidad] = bytes < 1e6 ? [bytes / 1e3, 'KB'] : [bytes / 1e6, 'MB'];
+  return `${valor.toLocaleString('es', { maximumFractionDigits: 1 })} ${unidad}`;
+}
+
+function textoRegistro(e) {
+  if (e.registro < 0) return 'Para verlo y borrarlo desde aquí, instala en ese equipo la versión 13 del agente.';
+  if (e.borrando) return e.conectado ? 'Borrando…' : 'Se borrará cuando el equipo vuelva a estar en línea.';
+  return `Ocupa ${tamano(e.registro)}. Se borra solo al llegar a 100 MB.`;
+}
+
+let pronto = null;
 async function actualizar() {
+  clearTimeout(pronto);
   if (document.hidden) return;
   try {
     const r = await fetch('api.php?a=equipos');
     if (r.status === 401) { location.reload(); return; }
-    for (const e of (await r.json()).equipos) {
+    const { equipos } = await r.json();
+    clearTimeout(pronto);
+    if (equipos.some((e) => e.borrando && e.conectado)) pronto = setTimeout(actualizar, 2000);
+    for (const e of equipos) {
       const fila = document.querySelector(`[data-equipo="${e.id}"]`);
       if (!fila) continue;
       fila.classList.toggle('en-linea', e.conectado);
       fila.querySelector('.estado').textContent = e.conectado ? 'En línea'
         : e.visto ? 'Apagado o sin internet' : 'Falta instalar el agente';
+      const registro = fila.querySelector('.registro');
+      const texto = textoRegistro(e);
+      if (registro.textContent !== texto) registro.textContent = texto;
+      registro.nextElementSibling.disabled = e.registro < 0 || e.borrando;
     }
   } catch { /* sin red: se reintenta en la próxima vuelta */ }
 }

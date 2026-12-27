@@ -82,3 +82,4 @@ th { color: var(--suave); font-weight: 600; }
 #abrir-teclado svg { width: 1.75rem; height: 1.75rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #abrir-teclado[aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); }
 @media (any-pointer: coarse) { #abrir-teclado { display: block; } }
+.registro { align-self: center; }

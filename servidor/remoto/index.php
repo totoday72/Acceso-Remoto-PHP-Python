@@ -59,6 +59,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . enlace('index'));
             exit;
         }
+        if ($accion === 'borrar_registro') {
+            // El agente lo borra en su próxima consulta. El número distingue esta petición de las anteriores.
+            consultar('UPDATE equipos SET borrar_registro = ? WHERE id = ? AND registro >= 0',
+                [random_int(1, 2147483647), (int) campo('id')]);
+            header('Location: ' . enlace('index', 'registro=' . (int) campo('id')));
+            exit;
+        }
         if ($accion === 'quitar') {
             consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
             header('Location: ' . enlace('index'));
@@ -122,6 +129,13 @@ cabecera('Mis equipos'); ?>
           <input type="hidden" name="id" value="<?= (int) $equipo['id'] ?>">
           <?= campos_imagen($equipo) ?>
           <button>Guardar</button></form>
+      </details>
+      <details<?= (int) ($_GET['registro'] ?? 0) === (int) $equipo['id'] ? ' open' : '' ?>><summary>Registro</summary>
+        <form method="post" class="linea"><?= campo_csrf() ?>
+          <input type="hidden" name="accion" value="borrar_registro">
+          <input type="hidden" name="id" value="<?= (int) $equipo['id'] ?>">
+          <span class="registro" role="status">Comprobando…</span>
+          <button disabled>Borrar registro</button></form>
       </details>
       <details><summary>Quitar</summary>
         <form method="post"><?= campo_csrf() ?>
