@@ -28,6 +28,7 @@ import requests
 import actualizar
 import escritorio
 import permisos
+import vista
 from pantalla import Pantalla
 from transferencia import Transferencia
 
@@ -44,6 +45,7 @@ CONFIG = CARPETA / "config.json"
 CARPETA_ACTUALIZACION = CARPETA / "actualizacion"
 CLAVE_INICIO = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NOMBRE_INICIO = "AccesoRemoto"
+AJUSTES = ("actualizar", "vista")  # lo que se elige en el icono
 
 VUELTAS_PIN = 600_000
 MAX_FALLOS_PIN = 5
@@ -158,7 +160,8 @@ def configurar():
     sal = secrets.token_bytes(16)
     config.update(sal=sal.hex(), pin=clave_del_pin(pin, sal).hex())
     if CONFIG.exists():
-        config["actualizar"] = json.loads(CONFIG.read_text(encoding="utf-8")).get("actualizar", True)
+        anterior = json.loads(CONFIG.read_text(encoding="utf-8"))
+        config.update({ajuste: anterior[ajuste] for ajuste in AJUSTES if ajuste in anterior})
     config["preguntar"] = input(
         "¿Pedir permiso en esta pantalla antes de cada conexión? (s/N): ").strip().lower().startswith("s")
 
@@ -347,10 +350,14 @@ class Conexion:
         await self.agente.activar(self)
         self.ultimo_pulso = time.monotonic()
         lista = await self.pantalla.en_hilo(self.pantalla.monitores)
-        self.enviar(t="listo", funciones=["portapapeles", "sonido"], monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})"
-                                          for i, m in enumerate(lista)])
+        self.enviar(t="listo", funciones=["portapapeles", "sonido"],
+                    monitores=[f"Monitor {i + 1} ({m['width']}×{m['height']})" for i, m in enumerate(lista)])
         self.autorizada = self.pista.autorizada = True
         self.pista.despertar()
+        # La buena es la del final; esta queda si el equipo se apaga a mitad de la conexión.
+        await asyncio.sleep(3)
+        if not self.cerrada:
+            await self.agente.guardar_vista(self.pantalla.monitor)
 
     def recibir(self, texto):
         try:
@@ -423,6 +430,8 @@ class Conexion:
         await self.pc.close()
         self.pantalla.cerrar()
         await self.agente.informar(self.id, estado, detalle)
+        if self.autorizada:
+            self.lanzar(self.agente.guardar_vista(self.pantalla.monitor))  # sin hacer esperar a la conexión siguiente
 
 
 def preguntar_permiso(ip):
@@ -453,6 +462,7 @@ class Agente:
         self.cerrado_a_mano = False
         self.revisar = None  # se activa para buscar actualizaciones sin esperar
         self.estado_actualizacion = "sin comprobar todavía"
+        self.turno_vista = asyncio.Lock()
 
     def pin_bloqueado(self):
         limite = time.monotonic() - BLOQUEO_PIN
@@ -506,6 +516,8 @@ class Agente:
                 datos = await asyncio.to_thread(self.portal.pedir, "agente_consultar",
                                                 {"registro": self.registro.ocupa(), "borrado": borrado})
                 espera = datos["esperar"]
+                if datos.get("vista") and not self.con_vista():  # el portal guarda una, y aquí se desactivó
+                    await self.mandar_vista("")
                 if not actualizaciones:
                     self.confirmar_version()
                     actualizaciones = asyncio.create_task(self.vigilar_actualizaciones())
@@ -534,6 +546,32 @@ class Agente:
             except TimeoutError:
                 pass
         await self.cortar("agente cerrado")
+
+    # --- Vista previa ---
+
+    def con_vista(self):
+        # Quien quiere dar permiso antes de cada conexión tampoco querrá que se vea la pantalla sin pedirlo.
+        return self.config.get("vista", not self.config.get("preguntar"))
+
+    async def guardar_vista(self, monitor):
+        """Manda al portal una imagen pequeña de la pantalla, que reemplaza a la de la conexión anterior."""
+        if not self.con_vista():
+            return
+        async with self.turno_vista:
+            try:
+                imagen = await asyncio.get_running_loop().run_in_executor(vista.hilo, vista.capturar, monitor)
+            except Exception as error:
+                log.info("sin vista previa: %s", error)
+                return
+            if self.con_vista():
+                await self.mandar_vista(imagen)
+
+    async def mandar_vista(self, imagen):
+        """Una imagen vacía borra la que tenga el portal."""
+        try:
+            await asyncio.to_thread(self.portal.pedir, "agente_vista", {"imagen": imagen})
+        except Exception as error:
+            log.debug("vista previa sin enviar: %s", error)  # los portales anteriores al 17 no la conocen
 
     # --- Actualizaciones ---
 
@@ -631,11 +669,18 @@ class Agente:
         def cortar():
             asyncio.run_coroutine_threadsafe(self.cortar(), self.bucle)
 
-        def cambiar_actualizar():
-            self.config["actualizar"] = not self.config.get("actualizar", True)
+        def guardar(ajuste, valor):
+            self.config[ajuste] = valor
             temporal = CONFIG.with_suffix(".tmp")
             temporal.write_text(json.dumps(self.config, indent=2), encoding="utf-8")
             os.replace(temporal, CONFIG)
+
+        def cambiar_vista():
+            guardar("vista", not self.con_vista())
+            log.info("vista previa en el portal: %s", "sí" if self.config["vista"] else "no")
+
+        def cambiar_actualizar():
+            guardar("actualizar", not self.config.get("actualizar", True))
             log.info("actualizaciones automáticas: %s", "sí" if self.config["actualizar"] else "no")
             if self.config["actualizar"]:
                 self.estado_actualizacion = "comprobando…"
@@ -648,6 +693,7 @@ class Agente:
             pystray.MenuItem("Actualizar automáticamente", cambiar_actualizar,
                              checked=lambda _: self.config.get("actualizar", True)),
             pystray.MenuItem(lambda _: self.texto_version(), None, enabled=False),
+            pystray.MenuItem("Vista previa en el portal", cambiar_vista, checked=lambda _: self.con_vista()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Cerrar hasta reiniciar" if COMO_SERVICIO else "Salir", salir)))
 

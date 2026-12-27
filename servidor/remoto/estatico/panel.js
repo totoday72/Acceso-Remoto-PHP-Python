@@ -31,6 +31,12 @@ async function actualizar() {
       fila.classList.toggle('en-linea', e.conectado);
       fila.querySelector('.estado').textContent = e.conectado ? 'En línea'
         : e.visto ? 'Apagado o sin internet' : 'Falta instalar el agente';
+      const vista = fila.querySelector('.vista');
+      if (e.vista && vista.dataset.momento !== String(e.vista)) {
+        vista.dataset.momento = e.vista;
+        vista.firstElementChild.src = `api.php?a=vista&id=${e.id}&m=${e.vista}`;
+      }
+      vista.hidden = !e.vista;
       const registro = fila.querySelector('.registro');
       const texto = textoRegistro(e);
       if (registro.textContent !== texto) registro.textContent = texto;

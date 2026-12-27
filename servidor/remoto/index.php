@@ -124,6 +124,7 @@ cabecera('Mis equipos'); ?>
   <ul class="equipos">
     <?php foreach ($equipos as $equipo): ?>
     <li data-equipo="<?= (int) $equipo['id'] ?>">
+      <a class="vista" href="<?= enlace('ver', 'id=' . (int) $equipo['id']) ?>" title="Así quedó la pantalla en la última conexión" hidden><img alt="Pantalla en la última conexión"></a>
       <span class="nombre"><?= h($equipo['nombre']) ?></span>
       <span class="estado">Comprobando…</span>
       <a class="boton principal" href="<?= enlace('ver', 'id=' . (int) $equipo['id']) ?>">Conectar</a>

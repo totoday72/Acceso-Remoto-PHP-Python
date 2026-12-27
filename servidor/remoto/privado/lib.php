@@ -87,6 +87,7 @@ function bd(): PDO
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     $pdo->exec('PRAGMA busy_timeout = 5000');
     $pdo->exec('PRAGMA foreign_keys = ON');
+    $pdo->exec('PRAGMA secure_delete = ON'); // lo borrado no queda en el archivo
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 1) {
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS usuarios (
@@ -129,6 +130,14 @@ function bd(): PDO
             $pdo->exec('PRAGMA user_version = 4');
         }
         $pdo->exec('COMMIT');
+    }
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 5) {
+        // Una sola imagen por equipo: la de la última conexión.
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS vistas (
+                equipo_id INTEGER PRIMARY KEY REFERENCES equipos(id) ON DELETE CASCADE,
+                imagen TEXT NOT NULL, momento INTEGER NOT NULL);
+            PRAGMA user_version = 5;');
     }
     return $pdo;
 }

@@ -26,7 +26,8 @@ DATOS = DESTINO / "datos"
 SERVICIO = "AccesoRemoto"
 CODIGO_CERRADO = 10  # agente.py sale con este código si lo cierran desde el icono
 ARCHIVOS = ("agente.py", "entrada.py", "permisos.py", "escritorio.py", "pantalla.py", "video.py", "sonido.py", "portapapeles.py",
-            "transferencia.py", "actualizar.py", "servicio.py", "requirements.txt")
+            "transferencia.py", "vista.py", "actualizar.py", "servicio.py",
+            "requirements.txt")
 
 log = logging.getLogger("servicio")
 
@@ -207,8 +208,9 @@ def instalar_como_admin(config):
     """
     datos = json.loads(Path(config).read_text(encoding="utf-8"))
     try:  # conserva lo elegido en el icono mientras se usaba el servicio
-        datos["actualizar"] = json.loads((DATOS / "config.json").read_text(encoding="utf-8"))["actualizar"]
-    except (OSError, ValueError, KeyError):
+        anterior = json.loads((DATOS / "config.json").read_text(encoding="utf-8"))
+        datos.update({ajuste: anterior[ajuste] for ajuste in ("actualizar", "vista") if ajuste in anterior})
+    except (OSError, ValueError):
         pass
     detener_servicio()
     print("Copiando Python…")

@@ -46,6 +46,8 @@ if ($accion === 'agente_consultar' && $es_post) {
     }
     $respuesta = ['esperar' => max(2, (int) config('segundos_consulta')), 'solicitud' => null,
         'borrar_registro' => $borrar];
+    // Para que el equipo mande borrar la imagen guardada si en él se desactivó la vista previa.
+    $respuesta['vista'] = (bool) consultar('SELECT 1 FROM vistas WHERE equipo_id = ?', [$id])->fetchColumn();
     $fila = consultar(
         "SELECT id, oferta, ip FROM sesiones WHERE equipo_id = ? AND estado = 'pendiente' AND creado > ?
          ORDER BY creado DESC LIMIT 1",
@@ -59,6 +61,21 @@ if ($accion === 'agente_consultar' && $es_post) {
         $respuesta['solicitud'] = $fila;
     }
     responder($respuesta);
+}
+
+if ($accion === 'agente_vista' && $es_post) {
+    $id = agente_actual();
+    $imagen = cuerpo_json()['imagen'] ?? null;
+    if ($imagen === '') { // se desactivó la vista previa en el equipo
+        consultar('DELETE FROM vistas WHERE equipo_id = ?', [$id]);
+        responder(['ok' => true]);
+    }
+    $imagen = texto($imagen, 150000);
+    if (strncmp((string) base64_decode($imagen, true), "\xFF\xD8\xFF", 3) !== 0) {
+        responder(['error' => 'La imagen no es válida'], 400);
+    }
+    consultar('INSERT OR REPLACE INTO vistas (equipo_id, imagen, momento) VALUES (?, ?, ?)', [$id, $imagen, time()]);
+    responder(['ok' => true]);
 }
 
 // Solo permite leer el código. El agente lo descarga directamente de GitHub: este portal no interviene.
@@ -94,7 +111,7 @@ if ($accion === 'agente_estado' && $es_post) {
 
 // ----- Peticiones del navegador -----
 
-iniciar_sesion_php($accion !== 'equipos');
+iniciar_sesion_php(!in_array($accion, ['equipos', 'vista'], true));
 exigir_usuario(true);
 $sesion_csrf = $_SESSION['csrf'];
 session_write_close(); // libera el archivo de sesión para no bloquear otras peticiones
@@ -102,12 +119,25 @@ session_write_close(); // libera el archivo de sesión para no bloquear otras pe
 if ($accion === 'equipos') {
     $limite = max(2, (int) config('segundos_consulta')) + 30;
     $lista = [];
-    foreach (consultar('SELECT id, visto, registro, borrar_registro FROM equipos') as $fila) {
+    foreach (consultar('SELECT id, visto, registro, borrar_registro, momento AS vista
+        FROM equipos LEFT JOIN vistas ON equipo_id = id') as $fila) {
         $lista[] = ['id' => (int) $fila['id'], 'visto' => (int) $fila['visto'],
             'conectado' => time() - (int) $fila['visto'] < $limite,
-            'registro' => (int) $fila['registro'], 'borrando' => (bool) $fila['borrar_registro']];
+            'registro' => (int) $fila['registro'], 'borrando' => (bool) $fila['borrar_registro'],
+            'vista' => (int) $fila['vista']];
     }
     responder(['equipos' => $lista]);
+}
+
+if ($accion === 'vista') {
+    $imagen = consultar('SELECT imagen FROM vistas WHERE equipo_id = ?', [(int) ($_GET['id'] ?? 0)])->fetchColumn();
+    if (!$imagen) {
+        responder(['error' => 'No hay vista previa'], 404);
+    }
+    header('Content-Type: image/jpeg');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    exit(base64_decode($imagen));
 }
 
 if ($accion === 'ice') {

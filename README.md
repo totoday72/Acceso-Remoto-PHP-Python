@@ -6,7 +6,8 @@ Controla tus equipos Windows desde el navegador, pasando por tu propio hosting.
 - `agente/`: el programa en Python. Se instala en cada equipo que quieras controlar.
 
 El hosting solo pone en contacto a los dos equipos. La imagen, el sonido, el teclado y lo que copias van cifrados
-directamente de uno a otro con WebRTC y no pasan por el hosting.
+directamente de uno a otro con WebRTC y no pasan por el hosting. La única excepción es la [vista previa](#3-conectarte), que se
+puede apagar.
 
 ![El navegador y el agente hablan con el portal para encontrarse; después la imagen y el control van directos entre los dos](imagenes/como-funciona.png)
 
@@ -49,7 +50,7 @@ A partir de ahí, para entrar se piden el usuario, la contraseña y el código d
 Queda un icono verde junto al reloj, que se pone rojo mientras alguien está conectado. Con el botón derecho
 puedes ver la versión instalada, cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesión en Windows.
 
-<img src="imagenes/menu-del-icono.png" alt="Menú del icono: Desconectar ahora, Actualizar automáticamente y Salir" width="450">
+<img src="imagenes/menu-del-icono.png" alt="Menú del icono: Desconectar ahora, Actualizar automáticamente, la versión instalada, Vista previa en el portal y Salir" width="450">
 
 Una vez instalado ya no necesitas `instalar.bat`:
 
@@ -78,7 +79,15 @@ Con el servicio, el agente tiene permisos totales sobre ese equipo. Usa un PIN l
 Entra al portal desde Chrome o Edge, pulsa **Conectar** y escribe el PIN del equipo. Tarda unos segundos,
 porque cada equipo pregunta al portal cada 4 segundos.
 
-![Lista de equipos, con su estado y las últimas conexiones](imagenes/mis-equipos.png)
+![Lista de equipos, con la imagen de la última conexión, su estado y las últimas conexiones](imagenes/mis-equipos.png)
+
+Junto a cada equipo se ve cómo quedó su pantalla en la última conexión, aunque ahora esté apagado. Tocar la imagen también
+conecta. Necesita la versión 17 del agente y aparece después de la primera conexión.
+
+Esa imagen es lo único de la pantalla que se guarda en el hosting: una por equipo, pequeña, que se reemplaza en cada
+conexión y solo se ve con la sesión del portal abierta. Quien entre en tu hosting podría verla. Para no guardarla, desmarca
+**Vista previa en el portal** en el icono de ese equipo: la que hubiera se borra. Si al instalar elegiste pedir permiso en
+la pantalla, viene desmarcada.
 
 <img src="imagenes/pin.png" alt="Petición del PIN del equipo" width="300">
 
@@ -289,3 +298,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 15:** casilla en el icono para activar o apagar las actualizaciones automáticas.
 - **Versión 16:** «Desconectar ahora», en el menú del icono, ya se puede pulsar cuando hay alguien conectado.
 - **Versión 17:** el menú del icono dice qué versión está instalada, junto al resultado de la última comprobación.
+- **Versión 17:** el portal enseña cómo quedó la pantalla de cada equipo en la última conexión, y se puede apagar en el icono.
