@@ -172,6 +172,32 @@ punto. Si en esa carpeta ya tenías un `.htaccess`, no lo reemplaces: añade est
 Para pasar a la versión 7, actualiza **primero el portal** y después los equipos. El portal nuevo funciona con agentes
 anteriores, pero un agente de la versión 7 con el portal viejo responde siempre «El PIN no es correcto».
 
+## Actualizar los agentes
+
+Desde la versión 15, cada agente busca cambios una vez por hora en la carpeta `agente` de la rama `main` de este
+repositorio y los instala solo. Los descarga directamente de GitHub, no del portal.
+
+- Si hay alguien conectado, espera a que se desconecte. El cambio tarda unos segundos.
+- Comprueba cada archivo descargado. Si la versión nueva no arranca o no logra hablar con el portal en 2 minutos, repone
+  la anterior y no la vuelve a probar hasta que haya otra o pase un día.
+- Funciona igual con el servicio de Windows. Lo que hizo queda en `actualizacion\actualizar.log`, junto a `agente.log`.
+- Una carpeta que sea una copia de trabajo de Git no se actualiza sola.
+
+Todo lo que se suba a `main` acaba ejecutándose en tus equipos, y con el servicio, con permisos totales. Protege tu cuenta de
+GitHub con la verificación en dos pasos.
+
+### Si el repositorio es privado
+
+Los agentes necesitan una clave que solo permita leerlo. Si es público, no hace falta nada de esto.
+
+1. Crea la clave en <https://github.com/settings/personal-access-tokens/new?name=Acceso+remoto&contents=read&expires_in=366>.
+   En **Repository access** elige **Only select repositories** y solo este repositorio. En permisos, deja solo
+   **Contents: Read-only**.
+2. Ponla en `GITHUB_CLAVE`, en el archivo `privado/.env` del portal. Si no lo tienes, copia `.env.ejemplo` con ese nombre.
+3. Abre `https://TU-DOMINIO/remoto/privado/.env` en el navegador. Debe dar **error 403**.
+
+El portal se la entrega a tus agentes, que no la guardan. Cuando caduque, crea otra y cámbiala ahí.
+
 ## Problemas
 
 El registro del agente está en `%LOCALAPPDATA%\AccesoRemoto\agente.log`, o en
@@ -207,3 +233,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 13:** el registro del agente se borra solo al llegar a 100 MB.
 - **Versión 13:** tamaño del registro de cada equipo en el portal y botón para borrarlo.
 - **Versión 14:** para quitar un equipo hay que escribir `Delete` en una ventana de confirmación.
+- **Versión 15:** el agente se actualiza solo desde GitHub y repone la versión anterior si la nueva falla.

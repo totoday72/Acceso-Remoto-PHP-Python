@@ -61,6 +61,12 @@ if ($accion === 'agente_consultar' && $es_post) {
     responder($respuesta);
 }
 
+// Solo permite leer el código. El agente lo descarga directamente de GitHub: este portal no interviene.
+if ($accion === 'agente_actualizaciones' && $es_post) {
+    agente_actual();
+    responder(['clave' => valor_env('GITHUB_CLAVE')]);
+}
+
 if ($accion === 'agente_responder' && $es_post) {
     $id = agente_actual();
     $datos = cuerpo_json();

@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 
 import requests
 
+import actualizar
 import escritorio
 import permisos
 from pantalla import Pantalla
@@ -38,6 +39,7 @@ CARPETA_SERVICIO = Path(os.environ["ProgramFiles"]) / "AccesoRemoto"
 CARPETA_RECIBIDOS = (CARPETA_SERVICIO if COMO_SERVICIO else CARPETA) / "recibidos"
 CODIGO_CERRADO = 10      # le dice a servicio.py que el usuario cerró el agente a propósito
 CONFIG = CARPETA / "config.json"
+CARPETA_ACTUALIZACION = CARPETA / "actualizacion"
 CLAVE_INICIO = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NOMBRE_INICIO = "AccesoRemoto"
 
@@ -46,6 +48,7 @@ MAX_FALLOS_PIN = 5
 BLOQUEO_PIN = 900        # segundos sin aceptar conexiones tras demasiados PIN malos
 LIMITE_ACCESO = 45       # segundos para completar la conexión y el PIN
 LIMITE_PULSO = 15        # segundos sin noticias del visor antes de cortar
+REVISAR_CADA = 3600      # segundos entre una búsqueda de actualizaciones y la siguiente
 MAX_REGISTRO = 100_000_000  # al llegar a este tamaño en bytes, agente.log se borra y empieza de nuevo
 
 log = logging.getLogger("agente")
@@ -444,6 +447,8 @@ class Agente:
         self.icono = None
         self.bucle = None
         self.cerrado_a_mano = False
+        self.revisar = None  # se activa para buscar actualizaciones sin esperar
+        self.estado_actualizacion = "Sin comprobar todavía"
 
     def pin_bloqueado(self):
         limite = time.monotonic() - BLOQUEO_PIN
@@ -488,6 +493,8 @@ class Agente:
     async def bucle_principal(self):
         self.bucle = asyncio.get_running_loop()
         self.fin = asyncio.Event()
+        self.revisar = asyncio.Event()
+        actualizaciones = None
         threading.Thread(target=self.esperar_reemplazo, daemon=True).start()
         espera, estado, borrado = 4, None, 0
         while not self.fin.is_set():
@@ -495,6 +502,9 @@ class Agente:
                 datos = await asyncio.to_thread(self.portal.pedir, "agente_consultar",
                                                 {"registro": self.registro.ocupa(), "borrado": borrado})
                 espera = datos["esperar"]
+                if not actualizaciones:
+                    self.confirmar_version()
+                    actualizaciones = asyncio.create_task(self.vigilar_actualizaciones())
                 # Cada petición lleva un número. Se repite hasta que el portal sabe que ya se cumplió.
                 if datos.get("borrar_registro", 0) not in (0, borrado):
                     self.registro.vaciar()
@@ -520,6 +530,65 @@ class Agente:
             except TimeoutError:
                 pass
         await self.cortar("agente cerrado")
+
+    # --- Actualizaciones ---
+
+    def confirmar_version(self):
+        """Se llama tras hablar con el portal. Si falta alguna pieza, no se confirma y vuelve la versión anterior."""
+        if actualizar.pendiente(CARPETA_ACTUALIZACION):
+            import sonido  # noqa: F401
+            import video  # noqa: F401
+
+            actualizar.confirmar(CARPETA_ACTUALIZACION)
+            log.info("agente actualizado")
+            self.mostrar("Agente actualizado", avisar=True)
+
+    async def vigilar_actualizaciones(self):
+        await self.esperar_revision(60)
+        while not self.fin.is_set():
+            if self.config.get("actualizar", True):
+                try:
+                    if await self.buscar_actualizacion():
+                        return
+                except actualizar.Problema as error:
+                    self.anotar_actualizacion(f"No se actualiza: {error}")
+                except Exception as error:
+                    log.warning("no se pudo buscar actualizaciones: %s", error)
+                    self.anotar_actualizacion("No se pudo comprobar; se reintentará")
+            await self.esperar_revision(REVISAR_CADA)
+
+    async def esperar_revision(self, segundos):
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self.revisar.wait(), segundos)
+        self.revisar.clear()
+
+    async def buscar_actualizacion(self):
+        """Descarga lo nuevo y lo aplica cuando no haya nadie conectado. Devuelve True si el agente va a cerrarse."""
+        try:
+            clave = (await asyncio.to_thread(self.portal.pedir, "agente_actualizaciones"))["clave"]
+        except RuntimeError:
+            clave = ""  # un portal anterior a la versión 15 no la da; con el repositorio público no hace falta
+        if not await asyncio.to_thread(actualizar.descargar, clave, CARPETA_ACTUALIZACION, COMO_SERVICIO):
+            self.anotar_actualizacion(f"Al día, comprobado a las {time.strftime('%H:%M')}")
+            return False
+        if self.conexiones:
+            self.anotar_actualizacion("Versión nueva lista; se instalará al desconectar")
+        while self.conexiones:
+            await asyncio.sleep(5)
+        if self.fin.is_set() or not self.config.get("actualizar", True):
+            return False
+        log.info("se cierra para actualizarse")
+        actualizar.aplicar_y_salir(CARPETA_ACTUALIZACION, COMO_SERVICIO)
+        if not COMO_SERVICIO:
+            self.fin.set()
+        return True
+
+    def anotar_actualizacion(self, texto):
+        if texto.split(",")[0] != self.estado_actualizacion.split(",")[0]:
+            log.info("actualizaciones: %s", texto)
+        self.estado_actualizacion = texto
+        if self.icono:
+            self.icono.update_menu()
 
     def esperar_reemplazo(self):
         cierre = kernel32.CreateEventW(None, False, False, EVENTO_CIERRE)
