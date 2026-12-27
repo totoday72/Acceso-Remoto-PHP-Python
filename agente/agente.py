@@ -607,6 +607,7 @@ class Agente:
     def mostrar(self, texto, avisar=False):
         if not self.icono:
             return
+        self.icono.update_menu()  # «Desconectar ahora» solo se puede pulsar si hay alguien conectado
         try:
             self.icono.icon = dibujar_icono(bool(self.activa))
             self.icono.title = f"Acceso remoto: {texto}"

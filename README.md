@@ -287,3 +287,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 14:** para quitar un equipo hay que escribir `Delete` en una ventana de confirmación.
 - **Versión 15:** el agente se actualiza solo desde GitHub y repone la versión anterior si la nueva falla.
 - **Versión 15:** casilla en el icono para activar o apagar las actualizaciones automáticas.
+- **Versión 16:** «Desconectar ahora», en el menú del icono, ya se puede pulsar cuando hay alguien conectado.
