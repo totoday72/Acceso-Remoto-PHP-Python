@@ -177,6 +177,8 @@ anteriores, pero un agente de la versión 7 con el portal viejo responde siempre
 Desde la versión 15, cada agente busca cambios una vez por hora en la carpeta `agente` de la rama `main` de este
 repositorio y los instala solo. Los descarga directamente de GitHub, no del portal.
 
+- Se apaga y se enciende en cada equipo con el botón derecho sobre el icono junto al reloj: **Actualizar automáticamente**.
+  Viene activada. Debajo se ve el resultado de la última comprobación, y al volver a marcarla busca en ese momento.
 - Si hay alguien conectado, espera a que se desconecte. El cambio tarda unos segundos.
 - Comprueba cada archivo descargado. Si la versión nueva no arranca o no logra hablar con el portal en 2 minutos, repone
   la anterior y no la vuelve a probar hasta que haya otra o pase un día.
@@ -234,3 +236,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 13:** tamaño del registro de cada equipo en el portal y botón para borrarlo.
 - **Versión 14:** para quitar un equipo hay que escribir `Delete` en una ventana de confirmación.
 - **Versión 15:** el agente se actualiza solo desde GitHub y repone la versión anterior si la nueva falla.
+- **Versión 15:** casilla en el icono para activar o apagar las actualizaciones automáticas.

@@ -155,6 +155,8 @@ def configurar():
             break
     sal = secrets.token_bytes(16)
     config.update(sal=sal.hex(), pin=clave_del_pin(pin, sal).hex())
+    if CONFIG.exists():
+        config["actualizar"] = json.loads(CONFIG.read_text(encoding="utf-8")).get("actualizar", True)
     config["preguntar"] = input(
         "¿Pedir permiso en esta pantalla antes de cada conexión? (s/N): ").strip().lower().startswith("s")
 
@@ -623,8 +625,25 @@ class Agente:
         def cortar():
             asyncio.run_coroutine_threadsafe(self.cortar(), self.bucle)
 
+        def cambiar_actualizar():
+            self.config["actualizar"] = not self.config.get("actualizar", True)
+            temporal = CONFIG.with_suffix(".tmp")
+            temporal.write_text(json.dumps(self.config, indent=2), encoding="utf-8")
+            os.replace(temporal, CONFIG)
+            log.info("actualizaciones automáticas: %s", "sí" if self.config["actualizar"] else "no")
+            if self.config["actualizar"]:
+                self.estado_actualizacion = "Comprobando…"
+                if self.revisar:
+                    self.bucle.call_soon_threadsafe(self.revisar.set)
+
         self.icono = pystray.Icon("AccesoRemoto", dibujar_icono(False), "Acceso remoto", pystray.Menu(
             pystray.MenuItem("Desconectar ahora", cortar, enabled=lambda _: bool(self.activa)),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Actualizar automáticamente", cambiar_actualizar,
+                             checked=lambda _: self.config.get("actualizar", True)),
+            pystray.MenuItem(lambda _: self.estado_actualizacion, None, enabled=False,
+                             visible=lambda _: self.config.get("actualizar", True)),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem("Cerrar hasta reiniciar" if COMO_SERVICIO else "Salir", salir)))
 
         def trabajo():

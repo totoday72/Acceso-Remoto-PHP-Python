@@ -206,6 +206,10 @@ def instalar_como_admin(config):
     y convertirse en sistema. Por eso también se copia Python.
     """
     datos = json.loads(Path(config).read_text(encoding="utf-8"))
+    try:  # conserva lo elegido en el icono mientras se usaba el servicio
+        datos["actualizar"] = json.loads((DATOS / "config.json").read_text(encoding="utf-8"))["actualizar"]
+    except (OSError, ValueError, KeyError):
+        pass
     detener_servicio()
     print("Copiando Python…")
     DESTINO.mkdir(exist_ok=True)
