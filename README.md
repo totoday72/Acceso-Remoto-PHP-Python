@@ -324,3 +324,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 17:** el portal enseña cómo quedó la pantalla de cada equipo en la última conexión, y se puede apagar en el icono.
 - **Versión 17:** explorador de archivos en el portal, para descargar de cualquier unidad y enviar a la carpeta Descargas.
 - **Versión 18:** el agente espera a que llame el navegador, porque con algunos routers la conexión fallaba si empezaba antes.
+- **Versión 18:** el portal reintenta solo la conexión hasta 3 veces y el historial dice qué red impide el camino directo.

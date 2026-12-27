@@ -93,19 +93,26 @@ async function firmarReto(pin, reto, oferta, respuesta) {
 
 // --- Conexión ---
 
-async function conectar(pin) {
+// Un segundo servidor STUN: si cada uno ve un puerto distinto, esta red necesita un servidor TURN. Lo comprueba rutas.py.
+const OTRO_STUN = { urls: 'stun:stun.cloudflare.com:3478' };
+
+const INTENTOS = 3;
+const SIN_CAMINO = `No se encontró un camino directo entre los dos equipos tras ${INTENTOS} intentos. En un minuto verás el `
+  + 'motivo en «Últimas conexiones». Si dice que hace falta un servidor TURN, mira el README.';
+
+async function conectar(pin, vez = 1) {
   const yo = ++intento;
   const vigente = () => yo === intento;
   $('error').hidden = true;
   $('conectar').disabled = true;
-  $('estado').textContent = 'Preparando la conexión…';
+  $('estado').textContent = vez > 1 ? `Probando otra vez (${vez} de ${INTENTOS})…` : 'Preparando la conexión…';
 
   const { ice } = await api('ice');
   if (!vigente()) return;
   // Se firman los textos tal como viajaron: el navegador cambia los suyos al procesarlos.
   let oferta = '';
   let respuesta = '';
-  const conexion = pc = new RTCPeerConnection({ iceServers: ice });
+  const conexion = pc = new RTCPeerConnection({ iceServers: [...ice, OTRO_STUN] });
   const receptor = pc.addTransceiver('video', { direction: 'recvonly' }).receiver;
   if ('jitterBufferTarget' in receptor) receptor.jitterBufferTarget = 0;
   const receptorSonido = pc.addTransceiver('audio', { direction: 'recvonly' }).receiver;
@@ -116,9 +123,16 @@ async function conectar(pin) {
   };
   pc.onconnectionstatechange = () => {
     if (!vigente()) return;
-    if (conexion.connectionState === 'failed') {
-      terminar('No se pudo mantener la conexión directa entre los dos equipos. Si pasa siempre desde esta red, '
-        + 'hace falta un servidor TURN (mira el LEEME).');
+    if (conexion.connectionState === 'failed') sinCamino();
+  };
+  // Un camino distinto puede funcionar aunque este no: cada intento usa puertos nuevos.
+  let avanzado = false; // el otro equipo ya contestó por el canal directo
+  const sinCamino = () => {
+    if (avanzado) terminar('Se perdió la conexión con el otro equipo.');
+    else if (vez >= INTENTOS) terminar(SIN_CAMINO);
+    else {
+      terminar();
+      conectar(pin, vez + 1).catch((error) => { if (yo + 2 === intento) terminar(error.message); });
     }
   };
 
@@ -130,6 +144,7 @@ async function conectar(pin) {
     const m = JSON.parse(e.data);
     if (!vigente()) return;
     if (m.t === 'reto') {
+      avanzado = true;
       $('estado').textContent = 'Comprobando el PIN…';
       try {
         const firma = await firmarReto(pin, m, oferta, respuesta);
@@ -171,10 +186,8 @@ async function conectar(pin) {
       $('estado').textContent = 'Conectando…';
       respuesta = r.respuesta;
       await conexion.setRemoteDescription({ type: 'answer', sdp: respuesta });
-      await esperar(30000);
-      if (vigente() && conexion.connectionState !== 'connected') {
-        terminar('Los dos equipos no lograron encontrarse. Puede que una de las redes necesite un servidor TURN.');
-      }
+      await esperar(12000);
+      if (vigente() && conexion.connectionState !== 'connected') sinCamino();
       return;
     }
     if (r.estado === 'rechazada' || r.estado === 'terminada') throw new Error(r.detalle || 'El equipo rechazó la conexión.');
