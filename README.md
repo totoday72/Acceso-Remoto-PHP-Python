@@ -102,6 +102,9 @@ La pantalla táctil funciona como el panel de un portátil: mueve un cursor virt
 
 Con **Pantalla completa** la imagen se ve más grande.
 
+Para escribir, haz clic donde quieras el texto y toca el botón del teclado, arriba a la izquierda de la imagen. Funcionan
+las tildes, los emojis, el autocorrector, borrar e Intro. Otro toque en el botón lo cierra.
+
 ## Entrar desde otra app
 
 Si tienes otra app en PHP con su propio inicio de sesión, como un índice de proyectos, puede abrir el portal sin pedir
@@ -197,3 +200,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 9:** flechas para cambiar de monitor en pantalla completa.
 - **Versión 10:** entrada desde otra app con un enlace firmado de un solo uso, sin contraseña ni código.
 - **Versión 11:** control desde el teléfono con un cursor virtual.
+- **Versión 12:** botón para escribir con el teclado del teléfono.

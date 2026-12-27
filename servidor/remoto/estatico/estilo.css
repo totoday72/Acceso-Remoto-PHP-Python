@@ -76,3 +76,9 @@ th { color: var(--suave); font-weight: 600; }
 #cursor.pulso { animation: pulso .25s; transform-origin: 0 0; }
 @keyframes pulso { 50% { transform: scale(.6); } }
 @media (prefers-reduced-motion: reduce) { #cursor.pulso { animation: none; } }
+/* Teclado del teléfono. El cuadro es invisible, pero no puede estar oculto o el teclado no se abriría. */
+#teclado { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; pointer-events: none; user-select: text; -webkit-user-select: text; }
+#abrir-teclado { display: none; position: absolute; top: .75rem; left: .75rem; padding: .6rem; line-height: 0; color: #fff; background: rgb(0 0 0 / .55); border-color: rgb(255 255 255 / .6); }
+#abrir-teclado svg { width: 1.75rem; height: 1.75rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#abrir-teclado[aria-pressed=true] { background: var(--acento); color: var(--sobre-acento); }
+@media (any-pointer: coarse) { #abrir-teclado { display: block; } }

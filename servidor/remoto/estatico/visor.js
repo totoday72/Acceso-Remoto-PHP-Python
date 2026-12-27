@@ -52,6 +52,7 @@ function terminar(motivo) {
   clearTimeout(borrarAviso);
   portapapeles.cerrar();
   tactil.cerrar();
+  teclado.mostrar(false);
   video.hidden = $('acciones').hidden = true;
   $('acceso').hidden = false;
   $('conectar').disabled = false;
@@ -189,6 +190,7 @@ function empezar({ monitores, funciones = [] }) {
   $('monitor').replaceChildren(...monitores.map((nombre, i) => new Option(nombre, i)));
   $('monitor').hidden = monitores.length < 2;
   ponerFlechas();
+  teclado.mostrar(true);
   enviarImagen();
   enviarSonido();
   enviarCompartir();

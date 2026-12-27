@@ -1,6 +1,6 @@
 'use strict';
 // Control con los dedos: la pantalla táctil funciona como el panel de un portátil y mueve un cursor virtual.
-// Usa las funciones de visor.js ($, enviar, video, listo, flechasSegun).
+// Usa las funciones de visor.js ($, enviar, video, listo, flechasSegun) y de teclado.js.
 //
 //   un dedo que se mueve           mueve el cursor
 //   un toque / dos toques          clic / doble clic, donde está el cursor
@@ -74,6 +74,7 @@ const tactil = (() => {
   }
 
   function clic(numero) {
+    teclado.olvidar();
     boton(numero, true);
     boton(numero, false);
     cursor.classList.remove('pulso');

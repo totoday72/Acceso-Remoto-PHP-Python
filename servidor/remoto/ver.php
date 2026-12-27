@@ -36,6 +36,10 @@ cabecera($equipo['nombre'], 'visor'); ?>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
   <button class="flecha siguiente" id="siguiente" tabindex="-1" aria-label="Monitor siguiente" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+  <textarea id="teclado" tabindex="-1" aria-label="Escribir en el otro equipo" autocapitalize="off" autocomplete="off"
+    autocorrect="off" spellcheck="false"></textarea>
+  <button id="abrir-teclado" tabindex="-1" aria-label="Teclado" aria-pressed="false" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 16h8"/></svg></button>
   <form class="tarjeta" id="acceso">
     <label>PIN de este equipo <small>el que elegiste al instalar el agente</small>
       <input type="password" id="pin" autocomplete="off" required autofocus></label>
@@ -46,4 +50,5 @@ cabecera($equipo['nombre'], 'visor'); ?>
 <script src="<?= estatico('visor.js') ?>"></script>
 <script src="<?= estatico('portapapeles.js') ?>"></script>
 <script src="<?= estatico('tactil.js') ?>"></script>
+<script src="<?= estatico('teclado.js') ?>"></script>
 </body></html>
