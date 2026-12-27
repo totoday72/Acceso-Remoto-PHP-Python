@@ -31,6 +31,7 @@ cabecera($equipo['nombre'], 'visor'); ?>
 <main class="lienzo">
   <video id="pantalla" autoplay playsinline muted tabindex="0" hidden></video>
   <audio id="sonido" autoplay hidden></audio>
+  <span id="cursor" aria-hidden="true" hidden><svg viewBox="0 0 16 24"><path d="M1 1v18l4.5-4 3 7 3-1.3-3-6.7H15z"/></svg></span>
   <button class="flecha anterior" id="anterior" tabindex="-1" aria-label="Monitor anterior" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
   <button class="flecha siguiente" id="siguiente" tabindex="-1" aria-label="Monitor siguiente" hidden>
@@ -44,4 +45,5 @@ cabecera($equipo['nombre'], 'visor'); ?>
 </main>
 <script src="<?= estatico('visor.js') ?>"></script>
 <script src="<?= estatico('portapapeles.js') ?>"></script>
+<script src="<?= estatico('tactil.js') ?>"></script>
 </body></html>

@@ -51,6 +51,7 @@ function terminar(motivo) {
   pulsadas.clear();
   clearTimeout(borrarAviso);
   portapapeles.cerrar();
+  tactil.cerrar();
   video.hidden = $('acciones').hidden = true;
   $('acceso').hidden = false;
   $('conectar').disabled = false;
@@ -218,6 +219,7 @@ function posicion(e) {
 
 let ultimoMovimiento = null;
 video.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return; // de los dedos se encarga tactil.js
   const p = posicion(e);
   if (!p) return;
   if (!ultimoMovimiento) {
@@ -239,7 +241,7 @@ function boton(e, abajo) {
 // Con el ratón, pulsar un segundo botón sin soltar el primero solo genera eventos "mouse", no "pointer".
 video.addEventListener('mousedown', (e) => { video.focus(); boton(e, true); });
 video.addEventListener('mouseup', (e) => boton(e, false));
-video.addEventListener('pointerdown', (e) => video.setPointerCapture(e.pointerId));
+video.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') video.setPointerCapture(e.pointerId); });
 video.addEventListener('contextmenu', (e) => e.preventDefault());
 video.addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -336,12 +338,16 @@ for (const [flecha, paso] of flechas) {
   flecha.addEventListener('click', () => verMonitor($('monitor').selectedIndex + paso));
 }
 document.querySelector('.lienzo').addEventListener('pointermove', (e) => {
-  if (e.buttons) return; // se está arrastrando algo en el otro equipo
-  const x = e.clientX / window.innerWidth;
+  // Con un botón pulsado se está arrastrando algo en el otro equipo.
+  if (!e.buttons) flechasSegun(e.clientX / window.innerWidth);
+});
+
+/** Muestra la flecha del lado en que está el cursor, de 0 (izquierda) a 1 (derecha). */
+function flechasSegun(x) {
   if (x < 0.12) mostrarFlechas([-1]);
   else if (x > 0.88) mostrarFlechas([1]);
   else if (!ocultarFlechas) mostrarFlechas([]);
-});
+}
 document.addEventListener('fullscreenchange', () => {
   // Al entrar se ven un momento, para que se sepa que están ahí.
   mostrarFlechas([-1, 1]);
@@ -379,6 +385,8 @@ $('completa').addEventListener('click', async () => {
     await document.querySelector('.lienzo').requestFullscreen();
     // Solo en pantalla completa el navegador deja capturar Alt+Tab, Ctrl+W o la tecla Windows.
     await navigator.keyboard?.lock?.();
+    // En el teléfono la pantalla remota se ve mucho más grande en horizontal.
+    if (matchMedia('(pointer: coarse)').matches) await screen.orientation?.lock?.('landscape');
   } catch { /* el navegador no lo permite */ }
   video.focus();
 });

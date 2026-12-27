@@ -87,6 +87,21 @@ el botón derecho. Si no lo aceptas, Ctrl+V sigue funcionando.
 Se oye lo que suena en el equipo remoto. Se apaga con la casilla **Sonido** de la barra de arriba. El equipo necesita una
 salida de sonido activa, aunque no tenga altavoces encendidos.
 
+### Desde el teléfono
+
+La pantalla táctil funciona como el panel de un portátil: mueve un cursor virtual y todo ocurre donde está ese cursor.
+
+| Gesto | Qué hace |
+|---|---|
+| Mover un dedo | Mueve el cursor. Despacio va más fino |
+| Un toque | Clic |
+| Dos toques | Doble clic |
+| Mantener pulsado (0,3 s) | Clic derecho |
+| Un toque y, enseguida, arrastrar | Arrastra con el botón izquierdo |
+| Dos dedos arriba o abajo | Desplaza, como la rueda |
+
+Con **Pantalla completa** la imagen se ve más grande.
+
 ## Entrar desde otra app
 
 Si tienes otra app en PHP con su propio inicio de sesión, como un índice de proyectos, puede abrir el portal sin pedir
@@ -181,3 +196,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 8:** la tarjeta gráfica convierte los colores cuando puede y, si no, el procesador lo hace con menos trabajo.
 - **Versión 9:** flechas para cambiar de monitor en pantalla completa.
 - **Versión 10:** entrada desde otra app con un enlace firmado de un solo uso, sin contraseña ni código.
+- **Versión 11:** control desde el teléfono con un cursor virtual.

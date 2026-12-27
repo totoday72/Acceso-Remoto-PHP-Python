@@ -46,7 +46,7 @@ summary { cursor: pointer; color: var(--suave); }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--borde); }
 th { color: var(--suave); font-weight: 600; }
-.visor { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.visor { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .visor .barra { padding: .5rem .75rem; }
 #estado { flex: 1; color: var(--suave); }
 .acciones { display: flex; gap: .5rem; flex-wrap: wrap; }
@@ -68,3 +68,11 @@ th { color: var(--suave); font-weight: 600; }
 .flecha.siguiente { right: 2rem; }
 .lienzo:fullscreen .flecha { display: block; }
 .lienzo:fullscreen .flecha.visible { opacity: 1; pointer-events: auto; }
+/* Control con los dedos */
+.lienzo { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.lienzo input { user-select: text; -webkit-user-select: text; }
+#cursor { position: fixed; width: 1rem; height: 1.5rem; margin: -1px 0 0 -1px; line-height: 0; pointer-events: none; }
+#cursor svg { fill: #fff; stroke: #000; stroke-width: 1.5; stroke-linejoin: round; }
+#cursor.pulso { animation: pulso .25s; transform-origin: 0 0; }
+@keyframes pulso { 50% { transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { #cursor.pulso { animation: none; } }
