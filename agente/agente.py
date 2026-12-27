@@ -31,6 +31,8 @@ import permisos
 from pantalla import Pantalla
 from transferencia import Transferencia
 
+VERSION = 17  # se sube con cada cambio del agente; sale en el menú del icono
+
 # servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
 COMO_SERVICIO = sys.argv[1:2] == ["servicio"]
 CARPETA = Path(__file__).resolve().parent / "datos" if COMO_SERVICIO else Path(os.environ["LOCALAPPDATA"]) / "AccesoRemoto"
@@ -450,7 +452,7 @@ class Agente:
         self.bucle = None
         self.cerrado_a_mano = False
         self.revisar = None  # se activa para buscar actualizaciones sin esperar
-        self.estado_actualizacion = "Sin comprobar todavía"
+        self.estado_actualizacion = "sin comprobar todavía"
 
     def pin_bloqueado(self):
         limite = time.monotonic() - BLOQUEO_PIN
@@ -553,10 +555,10 @@ class Agente:
                     if await self.buscar_actualizacion():
                         return
                 except actualizar.Problema as error:
-                    self.anotar_actualizacion(f"No se actualiza: {error}")
+                    self.anotar_actualizacion(f"no se actualiza: {error}")
                 except Exception as error:
                     log.warning("no se pudo buscar actualizaciones: %s", error)
-                    self.anotar_actualizacion("No se pudo comprobar; se reintentará")
+                    self.anotar_actualizacion("no se pudo comprobar; se reintentará")
             await self.esperar_revision(REVISAR_CADA)
 
     async def esperar_revision(self, segundos):
@@ -571,10 +573,10 @@ class Agente:
         except RuntimeError:
             clave = ""  # un portal anterior a la versión 15 no la da; con el repositorio público no hace falta
         if not await asyncio.to_thread(actualizar.descargar, clave, CARPETA_ACTUALIZACION, COMO_SERVICIO):
-            self.anotar_actualizacion(f"Al día, comprobado a las {time.strftime('%H:%M')}")
+            self.anotar_actualizacion(f"al día, comprobado a las {time.strftime('%H:%M')}")
             return False
         if self.conexiones:
-            self.anotar_actualizacion("Versión nueva lista; se instalará al desconectar")
+            self.anotar_actualizacion("hay otra lista; se instalará al desconectar")
         while self.conexiones:
             await asyncio.sleep(5)
         if self.fin.is_set() or not self.config.get("actualizar", True):
@@ -584,6 +586,9 @@ class Agente:
         if not COMO_SERVICIO:
             self.fin.set()
         return True
+
+    def texto_version(self):
+        return f"Versión {VERSION}" + (f": {self.estado_actualizacion}" if self.config.get("actualizar", True) else "")
 
     def anotar_actualizacion(self, texto):
         if texto.split(",")[0] != self.estado_actualizacion.split(",")[0]:
@@ -633,7 +638,7 @@ class Agente:
             os.replace(temporal, CONFIG)
             log.info("actualizaciones automáticas: %s", "sí" if self.config["actualizar"] else "no")
             if self.config["actualizar"]:
-                self.estado_actualizacion = "Comprobando…"
+                self.estado_actualizacion = "comprobando…"
                 if self.revisar:
                     self.bucle.call_soon_threadsafe(self.revisar.set)
 
@@ -642,8 +647,7 @@ class Agente:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Actualizar automáticamente", cambiar_actualizar,
                              checked=lambda _: self.config.get("actualizar", True)),
-            pystray.MenuItem(lambda _: self.estado_actualizacion, None, enabled=False,
-                             visible=lambda _: self.config.get("actualizar", True)),
+            pystray.MenuItem(lambda _: self.texto_version(), None, enabled=False),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Cerrar hasta reiniciar" if COMO_SERVICIO else "Salir", salir)))
 
@@ -727,7 +731,8 @@ def main():
     registro = Registro(CARPETA / "agente.log", encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", handlers=[registro])
     logging.getLogger("aioice").setLevel(logging.WARNING)
-    log.info("agente abierto (%s)", "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
+    log.info("agente abierto, versión %s (%s)", VERSION,
+             "con permisos limitados" if permisos.LIMITADO else "sin límites de permisos")
     agente = Agente(json.loads(CONFIG.read_text(encoding="utf-8")), registro)
     agente.ejecutar()
     if COMO_SERVICIO:

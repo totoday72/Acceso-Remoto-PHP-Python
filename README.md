@@ -47,7 +47,7 @@ A partir de ahí, para entrar se piden el usuario, la contraseña y el código d
    ![Preguntas del instalador: dirección, código, PIN y si hay que pedir permiso](imagenes/instalar-agente.png)
 
 Queda un icono verde junto al reloj, que se pone rojo mientras alguien está conectado. Con el botón derecho
-puedes cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesión en Windows.
+puedes ver la versión instalada, cortar la conexión o cerrar el agente. Se abre solo cuando inicias sesión en Windows.
 
 <img src="imagenes/menu-del-icono.png" alt="Menú del icono: Desconectar ahora, Actualizar automáticamente y Salir" width="450">
 
@@ -225,7 +225,7 @@ repositorio y los instala solo. Los descarga directamente de GitHub, no del port
 ![Pasos de la actualización: revisa, descarga, espera y cambia; si falla, vuelve la versión anterior](imagenes/actualizar-agentes.png)
 
 - Se apaga y se enciende en cada equipo con el botón derecho sobre el icono junto al reloj: **Actualizar automáticamente**.
-  Viene activada. Debajo se ve el resultado de la última comprobación, y al volver a marcarla busca en ese momento.
+  Viene activada. Debajo se ven la versión instalada y el resultado de la última comprobación, y al volver a marcarla busca en ese momento.
 - Si hay alguien conectado, espera a que se desconecte. El cambio tarda unos segundos.
 - Comprueba cada archivo descargado. Si la versión nueva no arranca o no logra hablar con el portal en 2 minutos, repone
   la anterior y no la vuelve a probar hasta que haya otra o pase un día.
@@ -288,3 +288,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 15:** el agente se actualiza solo desde GitHub y repone la versión anterior si la nueva falla.
 - **Versión 15:** casilla en el icono para activar o apagar las actualizaciones automáticas.
 - **Versión 16:** «Desconectar ahora», en el menú del icono, ya se puede pulsar cuando hay alguien conectado.
+- **Versión 17:** el menú del icono dice qué versión está instalada, junto al resultado de la última comprobación.
