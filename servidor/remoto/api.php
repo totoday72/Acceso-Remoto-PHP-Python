@@ -60,6 +60,8 @@ if ($accion === 'agente_consultar' && $es_post) {
         $fila['ice'] = config('servidores_ice');
         $respuesta['solicitud'] = $fila;
     }
+    confirmar_version();
+    actualizar_si_toca();
     responder($respuesta);
 }
 
@@ -107,6 +109,12 @@ if ($accion === 'agente_estado' && $es_post) {
         [$estado, $detalle, texto($datos['id'] ?? null, 64), $id]
     );
     responder(['ok' => true]);
+}
+
+// ----- Prueba de una versión nueva del portal -----
+
+if ($accion === 'salud') {
+    salud();
 }
 
 // ----- Peticiones del navegador -----

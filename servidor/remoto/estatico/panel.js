@@ -70,3 +70,12 @@ if (ventana) {
   formulario.elements.confirmar.addEventListener('input', revisar);
   document.getElementById('quitar-cancelar').addEventListener('click', () => ventana.close());
 }
+
+// --- Versión del portal ---
+
+const version = document.getElementById('actualizar');
+version.elements.automatica.addEventListener('change', () => version.submit());
+version.addEventListener('submit', () => {
+  // Después de enviar: un botón desactivado antes no llegaría al portal.
+  setTimeout(() => { version.elements.buscar.disabled = true; version.elements.buscar.textContent = 'Buscando…'; });
+});

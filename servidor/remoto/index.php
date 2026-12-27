@@ -68,6 +68,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . enlace('index', 'registro=' . (int) campo('id')));
             exit;
         }
+        if ($accion === 'actualizar') {
+            try {
+                activar_actualizacion(isset($_POST['automatica']));
+                if (isset($_POST['buscar'])) {
+                    session_write_close(); // puede tardar; así no bloquea otras páginas abiertas
+                    buscar_actualizacion(true);
+                }
+            } catch (RuntimeException $fallo) {
+                // el panel ya dice que no se puede escribir
+            }
+            header('Location: ' . enlace('index') . '#portal');
+            exit;
+        }
         if ($accion === 'quitar') {
             if (campo('confirmar') === PALABRA_QUITAR) {
                 consultar('DELETE FROM equipos WHERE id = ?', [(int) campo('id')]);
@@ -98,6 +111,13 @@ if (empty($_SESSION['usuario'])) {
 }
 
 $equipos = consultar('SELECT * FROM equipos ORDER BY nombre')->fetchAll();
+try {
+    $actualizacion = estado_actualizacion();
+    $automatica = actualizacion_activada();
+} catch (RuntimeException $fallo) {
+    $actualizacion = ['revisado' => 0, 'resultado' => $fallo->getMessage(), 'aviso' => ''];
+    $automatica = false;
+}
 $historial = consultar('SELECT s.*, e.nombre FROM sesiones s JOIN equipos e ON e.id = s.equipo_id
     ORDER BY s.creado DESC LIMIT 15')->fetchAll();
 $estados = ['pendiente' => 'Sin respuesta', 'tomada' => 'Sin respuesta', 'respondida' => 'Sin confirmar',
@@ -166,6 +186,16 @@ cabecera('Mis equipos'); ?>
     <?php endforeach ?>
     </tbody></table></div>
   <?php endif ?>
+
+  <h2 id="portal">Versión del portal</h2>
+  <p>Versión <?= VERSION_PORTAL ?>: <?= h($actualizacion['resultado']) ?><?php if ($actualizacion['revisado']): ?>,
+    comprobado el <time data-momento="<?= (int) $actualizacion['revisado'] ?>"><?= h(gmdate('Y-m-d H:i', (int) $actualizacion['revisado'])) ?> UTC</time><?php endif ?>.
+    <?= h($actualizacion['aviso']) ?></p>
+  <form method="post" class="linea" id="actualizar"><?= campo_csrf() ?>
+    <input type="hidden" name="accion" value="actualizar">
+    <label class="casilla"><input type="checkbox" name="automatica"<?= $automatica ? ' checked' : '' ?>> Actualizar automáticamente</label>
+    <button name="buscar">Buscar ahora</button>
+  </form>
 </main>
 <dialog id="quitar" aria-labelledby="quitar-titulo">
   <form method="post"><?= campo_csrf() ?>
