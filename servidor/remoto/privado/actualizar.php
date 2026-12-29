@@ -50,7 +50,7 @@ function escribir(string $ruta, string $contenido): void
 function estado_actualizacion(): array
 {
     return leer_json(ruta_actualizacion('estado.json')) + ['revisado' => 0, 'resultado' => 'sin comprobar todavía',
-        'aviso' => '', 'commit' => '', 'version' => 0, 'archivos' => [], 'fallida' => []];
+        'aviso' => '', 'commit' => '', 'version' => '', 'archivos' => [], 'fallida' => []];
 }
 
 function guardar_estado(array $estado): void
@@ -151,7 +151,7 @@ function instalar_ultima(array $estado, bool $a_mano): array
         throw new RuntimeException('esta carpeta es una copia de trabajo de Git');
     }
     $commit = ultimo_commit();
-    $sin_cambios = $commit === $estado['commit'] && VERSION_PORTAL === $estado['version'];
+    $sin_cambios = $commit === $estado['commit'] && VERSION_COMPLETA === $estado['version'];
     if ($sin_cambios && !$a_mano) {
         $estado['resultado'] = 'al día';
         return $estado;
@@ -292,7 +292,7 @@ function leer_tar(string $tar): array
 }
 
 /** Comprueba que la descarga sea un portal completo y sin errores de sintaxis. Devuelve su versión. */
-function revisar_portal(array $archivos): int
+function revisar_portal(array $archivos): string
 {
     foreach (['index.php', 'ver.php', 'api.php', 'privado/lib.php', 'privado/actualizar.php'] as $ruta) {
         if (!isset($archivos[$ruta])) {
@@ -312,15 +312,15 @@ function revisar_portal(array $archivos): int
             }
         }
     }
-    if (!preg_match('/^const VERSION_PORTAL = (\d+);/m', $archivos['privado/lib.php'], $partes)) {
+    if (!preg_match('/^const VERSION_COMPLETA = \'(\d+(?:\.\d+){3})\';/m', $archivos['privado/lib.php'], $partes)) {
         throw new RuntimeException('la versión nueva no dice su número');
     }
-    return (int) $partes[1];
+    return $partes[1];
 }
 
 // --- Cambio de archivos ---
 
-function cambiar_archivos(array $cambios, array $sobran, int $version): void
+function cambiar_archivos(array $cambios, array $sobran, string $version): void
 {
     $raiz = raiz_portal();
     $preparados = [];
@@ -336,7 +336,7 @@ function cambiar_archivos(array $cambios, array $sobran, int $version): void
             }
             @chmod("$raiz$ruta.nuevo", is_file($raiz . $ruta) ? fileperms($raiz . $ruta) & 0777 : 0644);
         }
-        $prueba = guardar_anteriores(array_merge(array_keys($cambios), $sobran));
+        $prueba = guardar_anteriores(array_merge(array_keys($cambios), $sobran), $version);
     } catch (Throwable $error) {
         array_map('unlink', array_filter($preparados, 'is_file'));
         throw $error;
@@ -362,9 +362,9 @@ function cambiar_archivos(array $cambios, array $sobran, int $version): void
 }
 
 /** Copia lo que se va a cambiar y anota que hay un cambio en marcha. Con esa nota se puede deshacer. */
-function guardar_anteriores(array $rutas): array
+function guardar_anteriores(array $rutas, string $version): array
 {
-    $prueba = ['inicio' => time(), 'clave' => bin2hex(random_bytes(16)), 'copias' => [], 'eran_nuevos' => []];
+    $prueba = ['inicio' => time(), 'version' => $version, 'clave' => bin2hex(random_bytes(16)), 'copias' => [], 'eran_nuevos' => []];
     @unlink(ruta_actualizacion('confirmada'));
     foreach ($rutas as $i => $ruta) {
         if (!is_file(raiz_portal() . $ruta)) {
@@ -401,7 +401,7 @@ function olvidar_compilado(string $ruta): void
 }
 
 /** Espera a que la versión nueva responda. Sirve la llamada que hace el portal a sí mismo o la consulta de un agente. */
-function probar_portal(int $version, string $clave): void
+function probar_portal(string $version, string $clave): void
 {
     $base = (es_https() ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? '')
         . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
@@ -410,7 +410,7 @@ function probar_portal(int $version, string $clave): void
     do {
         [$codigo, $texto] = pedir($base . 'api.php?a=salud', ["X-Salud: $clave"], 10);
         $respuesta = json_decode($texto, true);
-        if ($codigo === 200 && ($respuesta['version'] ?? null) === $version) {
+        if ($codigo === 200 && ($respuesta['completa'] ?? null) === $version) {
             if (pedir($base . 'index.php', [], 10)[0] < 500) {
                 return;
             }
@@ -420,7 +420,7 @@ function probar_portal(int $version, string $clave): void
             throw new RuntimeException("la versión $version da error");
         }
         clearstatcache();
-        if ($codigo < 500 && @file_get_contents(ruta_actualizacion('confirmada')) === (string) $version) {
+        if ($codigo < 500 && @file_get_contents(ruta_actualizacion('confirmada')) === $version) {
             return;
         }
         sleep(1);
@@ -433,7 +433,9 @@ function confirmar_version(): void
 {
     try {
         if (is_file(ruta_actualizacion('en-prueba.json')) && !is_file(ruta_actualizacion('confirmada'))) {
-            escribir(ruta_actualizacion('confirmada'), (string) VERSION_PORTAL);
+            // Si quien actualiza es la versión 19, no anota la que espera y compara con el número entero.
+            $anota = isset(leer_json(ruta_actualizacion('en-prueba.json'))['version']);
+            escribir(ruta_actualizacion('confirmada'), $anota ? VERSION_COMPLETA : (string) VERSION_PORTAL);
         }
     } catch (RuntimeException $error) {
         // la prueba seguirá con la otra comprobación
@@ -448,7 +450,7 @@ function salud(): void
         responder(['error' => 'Acción desconocida'], 404);
     }
     hay_usuario();
-    responder(['version' => VERSION_PORTAL]);
+    responder(['version' => VERSION_PORTAL, 'completa' => VERSION_COMPLETA]);
 }
 
 /** Si el hosting cortó una actualización a la mitad, vuelve a la versión anterior. */

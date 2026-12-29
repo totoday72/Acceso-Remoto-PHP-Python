@@ -33,7 +33,7 @@ from archivos import Archivos
 from pantalla import Pantalla
 from transferencia import Transferencia
 
-VERSION = 18  # se sube con cada cambio del agente; sale en el menú del icono
+VERSION = "18.0.0.1"  # se sube con cada cambio del agente; sale en el menú del icono. El README explica cada número
 
 # servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
 COMO_SERVICIO = sys.argv[1:2] == ["servicio"]

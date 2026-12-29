@@ -259,6 +259,10 @@ todo, en la lista de equipos, se ven su versión y el resultado de la última co
 El portal y los agentes se actualizan por separado y cada uno tiene su número de versión. Pueden pasar hasta una hora con
 versiones distintas, y no pasa nada: lo nuevo aparece cuando los dos lo tienen.
 
+Desde la 19.0.0.1 del portal y la 18.0.0.1 del agente, las versiones llevan cuatro números: **cambio grande**, **función
+nueva**, **corrección** y **ajuste menor**. Al subir uno, los de su derecha vuelven a cero. Sirven para saber qué está
+instalado; lo que decide si hay que actualizar es el contenido de `main`.
+
 #### A mano
 
 Sube los archivos nuevos encima de los anteriores, menos `privado/config.php` y `privado/.env`, y no borres `datos-….sqlite`.
@@ -346,3 +350,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 18:** el agente espera a que llame el navegador, porque con algunos routers la conexión fallaba si empezaba antes.
 - **Versión 18:** el portal reintenta solo la conexión hasta 3 veces y el historial dice qué red impide el camino directo.
 - **Versión 19:** el portal muestra su versión, se actualiza solo desde GitHub y repone la anterior si la nueva falla.
+- **Portal 19.0.0.1 y agente 18.0.0.1:** las versiones llevan cuatro números.

@@ -188,7 +188,7 @@ cabecera('Mis equipos'); ?>
   <?php endif ?>
 
   <h2 id="portal">Versión del portal</h2>
-  <p>Versión <?= VERSION_PORTAL ?>: <?= h($actualizacion['resultado']) ?><?php if ($actualizacion['revisado']): ?>,
+  <p>Versión <?= VERSION_COMPLETA ?>: <?= h($actualizacion['resultado']) ?><?php if ($actualizacion['revisado']): ?>,
     comprobado el <time data-momento="<?= (int) $actualizacion['revisado'] ?>"><?= h(gmdate('Y-m-d H:i', (int) $actualizacion['revisado'])) ?> UTC</time><?php endif ?>.
     <?= h($actualizacion['aviso']) ?></p>
   <form method="post" class="linea" id="actualizar"><?= campo_csrf() ?>
