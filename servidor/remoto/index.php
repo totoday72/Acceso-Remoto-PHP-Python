@@ -118,6 +118,7 @@ try {
     $actualizacion = ['revisado' => 0, 'resultado' => $fallo->getMessage(), 'aviso' => ''];
     $automatica = false;
 }
+$turn = estado_turn();
 $historial = consultar('SELECT s.*, e.nombre FROM sesiones s JOIN equipos e ON e.id = s.equipo_id
     ORDER BY s.creado DESC LIMIT 15')->fetchAll();
 $estados = ['pendiente' => 'Sin respuesta', 'tomada' => 'Sin respuesta', 'respondida' => 'Sin confirmar',
@@ -196,6 +197,8 @@ cabecera('Mis equipos'); ?>
     <label class="casilla"><input type="checkbox" name="automatica"<?= $automatica ? ' checked' : '' ?>> Actualizar automáticamente</label>
     <button name="buscar">Buscar ahora</button>
   </form>
+  <p>Servidor TURN, para redes que no permiten la conexión directa: <?= $turn['problema'] === null ? 'sin configurar'
+    : ($turn['problema'] === '' ? 'listo' : h($turn['problema'])) ?>.</p>
 </main>
 <dialog id="quitar" aria-labelledby="quitar-titulo">
   <form method="post"><?= campo_csrf() ?>

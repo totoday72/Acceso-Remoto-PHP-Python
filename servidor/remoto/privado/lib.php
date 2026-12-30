@@ -2,8 +2,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/actualizar.php';
+require_once __DIR__ . '/turn.php';
 
-const VERSION_COMPLETA = '19.0.0.1'; // se sube con cada cambio del portal; el README explica cada número
+const VERSION_COMPLETA = '19.1.0.0'; // se sube con cada cambio del portal; el README explica cada número
 const VERSION_PORTAL = 19;      // no cambiar ni quitar: el actualizador de la versión 19 solo entiende este número
 
 const MAX_FALLOS_IP = 5;        // intentos fallidos por IP, o por navegador si ya entró antes
@@ -146,6 +147,13 @@ function bd(): PDO
                 equipo_id INTEGER PRIMARY KEY REFERENCES equipos(id) ON DELETE CASCADE,
                 imagen TEXT NOT NULL, momento INTEGER NOT NULL);
             PRAGMA user_version = 5;');
+    }
+    if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() < 6) {
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS turn (
+                huella TEXT PRIMARY KEY, servidor TEXT NOT NULL, caduca INTEGER NOT NULL,
+                fallo INTEGER NOT NULL, problema TEXT NOT NULL);
+            PRAGMA user_version = 6;');
     }
     return $pdo;
 }

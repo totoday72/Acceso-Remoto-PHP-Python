@@ -206,8 +206,8 @@ function huella(string $contenido): string
 
 // --- Descarga ---
 
-/** Devuelve [código, contenido]. El código es 0 si no se pudo conectar. */
-function pedir(string $url, array $cabeceras = [], int $segundos = 30): array
+/** Con $cuerpo, lo envía por POST. Devuelve [código, contenido]. El código es 0 si no se pudo conectar. */
+function pedir(string $url, array $cabeceras = [], int $segundos = 30, ?string $cuerpo = null): array
 {
     $cabeceras[] = 'User-Agent: acceso-remoto';
     if (function_exists('curl_init')) {
@@ -219,10 +219,14 @@ function pedir(string $url, array $cabeceras = [], int $segundos = 30): array
                 $recibido .= $trozo;
                 return strlen($recibido) > MAX_DESCARGA ? 0 : strlen($trozo);
             }]);
+        if ($cuerpo !== null) {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, $cuerpo);
+        }
         $bien = curl_exec($curl);
         return [$bien ? (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE) : 0, $recibido];
     }
-    $contexto = stream_context_create(['http' => ['header' => implode("\r\n", $cabeceras), 'timeout' => $segundos,
+    $envio = $cuerpo === null ? [] : ['method' => 'POST', 'content' => $cuerpo];
+    $contexto = stream_context_create(['http' => $envio + ['header' => implode("\r\n", $cabeceras), 'timeout' => $segundos,
         'ignore_errors' => true, 'max_redirects' => 4]]);
     $recibido = @file_get_contents($url, false, $contexto, 0, MAX_DESCARGA);
     $lineas = preg_grep('~^HTTP/\S+ \d+~', $http_response_header ?? []);

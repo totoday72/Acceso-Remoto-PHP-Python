@@ -204,9 +204,27 @@ Desde la versión 18, el portal lo intenta hasta 3 veces por su cuenta. Si ningu
 **Últimas conexiones**: dice si el problema está en la red de ese equipo o en la del navegador. Para averiguarlo, cada lado
 pregunta su dirección pública a dos servidores STUN, uno de Google y otro de Cloudflare.
 
-Algunas redes, sobre todo móviles o de empresa, no permiten la conexión directa. Hace falta un servidor
-TURN, que retransmite los datos ya cifrados. Un hosting compartido no puede hacer esa función, así que hay que contratar
-uno externo y añadirlo en `servidores_ice`, dentro de `config.php`. No hay que tocar los equipos.
+Algunas redes, sobre todo móviles o de empresa, no permiten la conexión directa. Hace falta un servidor TURN, que
+retransmite los datos. Un hosting compartido no puede hacer esa función, así que se usa uno externo.
+
+### Usar el servidor TURN de Cloudflare
+
+Es gratis hasta 1,000 GB al mes; después cuesta 0.05 dólares por GB
+([precio](https://developers.cloudflare.com/realtime/turn/faq/)). Solo se gasta en las conexiones que no encuentran un camino
+directo. Cloudflare no puede ver tu pantalla: por ahí pasan los datos ya cifrados entre el navegador y el equipo.
+
+1. En el panel de Cloudflare entra en **Realtime** y luego en **TURN Server**, y crea una clave. Te da un ID y un secreto. El
+   secreto se muestra una sola vez.
+2. En el hosting, abre `privado/.env`. Si no existe, copia `privado/.env.ejemplo` con ese nombre.
+3. Pon el ID en `TURN_ID` y el secreto en `TURN_SECRETO`, y guarda.
+4. Abre `https://TU-DOMINIO/remoto/privado/.env` en el navegador. Debe dar **error 403**.
+5. Entra al portal. Abajo del todo, en la lista de equipos, debe decir que el servidor TURN está **listo**. Si algo falla,
+   ahí mismo sale el motivo.
+
+El secreto no sale del hosting. El portal pide con él credenciales que caducan a las 24 horas, y esas son las que reciben el
+navegador y el equipo. Si Cloudflare no responde, el portal sigue funcionando como antes, solo con el camino directo.
+
+Para usar otro servicio TURN, añádelo en `servidores_ice`, dentro de `privado/config.php`.
 
 ## Seguridad
 
@@ -351,3 +369,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 18:** el portal reintenta solo la conexión hasta 3 veces y el historial dice qué red impide el camino directo.
 - **Versión 19:** el portal muestra su versión, se actualiza solo desde GitHub y repone la anterior si la nueva falla.
 - **Portal 19.0.0.1 y agente 18.0.0.1:** las versiones llevan cuatro números.
+- **Portal 19.1.0.0:** usa el servidor TURN de Cloudflare cuando las redes no permiten la conexión directa.

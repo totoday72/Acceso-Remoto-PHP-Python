@@ -57,7 +57,7 @@ if ($accion === 'agente_consultar' && $es_post) {
         "UPDATE sesiones SET estado = 'tomada', oferta = NULL WHERE id = ? AND estado = 'pendiente'",
         [$fila['id']]
     )->rowCount() === 1) {
-        $fila['ice'] = config('servidores_ice');
+        $fila['ice'] = servidores_ice();
         $respuesta['solicitud'] = $fila;
     }
     confirmar_version();
@@ -149,7 +149,7 @@ if ($accion === 'vista') {
 }
 
 if ($accion === 'ice') {
-    responder(['ice' => config('servidores_ice')]);
+    responder(['ice' => servidores_ice()]);
 }
 
 if (in_array($accion, ['solicitar', 'imagen'], true) && $es_post) {
