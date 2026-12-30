@@ -224,6 +224,9 @@ directo. Cloudflare no puede ver tu pantalla: por ahí pasan los datos ya cifrad
 El secreto no sale del hosting. El portal pide con él credenciales que caducan a las 24 horas, y esas son las que reciben el
 navegador y el equipo. Si Cloudflare no responde, el portal sigue funcionando como antes, solo con el camino directo.
 
+Funciona con agentes anteriores, pero desde la 18.1 conecta antes y también sirve en redes que bloquean UDP.
+En `agente.log` queda anotado si cada conexión fue directa o por el servidor TURN.
+
 Para usar otro servicio TURN, añádelo en `servidores_ice`, dentro de `privado/config.php`.
 
 ## Seguridad
@@ -370,3 +373,4 @@ Para quitar el agente, abre `desinstalar.bat` y ciérralo desde el icono.
 - **Versión 19:** el portal muestra su versión, se actualiza solo desde GitHub y repone la anterior si la nueva falla.
 - **Portal 19.0.0.1 y agente 18.0.0.1:** las versiones llevan cuatro números.
 - **Portal 19.1.0.0:** usa el servidor TURN de Cloudflare cuando las redes no permiten la conexión directa.
+- **Agente 18.1.0.0:** aprovecha el servidor TURN sin esperas, también en redes que bloquean UDP, y vuelve a estar disponible en segundos tras un corte del hosting.

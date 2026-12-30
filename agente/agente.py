@@ -33,7 +33,7 @@ from archivos import Archivos
 from pantalla import Pantalla
 from transferencia import Transferencia
 
-VERSION = "18.0.0.1"  # se sube con cada cambio del agente; sale en el menú del icono. El README explica cada número
+VERSION = "18.1.0.0"  # se sube con cada cambio del agente; sale en el menú del icono. El README explica cada número
 
 # servicio.py abre este archivo con la orden "servicio", desde Archivos de programa.
 COMO_SERVICIO = sys.argv[1:2] == ["servicio"]
@@ -92,7 +92,7 @@ class Portal:
     def pedir(self, accion, datos=None):
         # Sin redirecciones, para no entregar el código del equipo a otra dirección.
         r = self.sesion.post(f"{self.url}/api.php", params={"a": accion}, json=datos or {},
-                             headers=self.cabeceras, timeout=20, allow_redirects=False)
+                             headers=self.cabeceras, timeout=(6, 15), allow_redirects=False)
         if r.status_code != 200:
             raise RuntimeError(f"el portal respondió {r.status_code}: {r.text[:200]}")
         return r.json()
@@ -236,7 +236,9 @@ class Conexion:
 
         self.transferencia = Transferencia(self, self.agente.portapapeles, CARPETA_RECIBIDOS)
         self.archivos = Archivos(self)
-        self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in self.solicitud["ice"]]))
+        self.saltos = self.agente.elegir_saltos()
+        servidores = await rutas.elegir_servidores(self.solicitud["ice"], self.saltos)
+        self.pc = RTCPeerConnection(RTCConfiguration([RTCIceServer(**s) for s in servidores]))
         h264 = "h264/90000" in self.solicitud["oferta"].lower()
         self.pista = Pista(self.pantalla, self.avisar_captura, h264)
 
@@ -271,7 +273,6 @@ class Conexion:
             self.pc.addTrack(self.sonido)
         # Va después de elegir el formato: aiortc lo decide al recibir la oferta.
         await self.pc.setRemoteDescription(RTCSessionDescription(self.solicitud["oferta"], "offer"))
-        self.saltos = self.agente.elegir_saltos()
         if self.saltos:
             rutas.esperar_al_visor(self.pc, self.saltos)
         await self.pc.setLocalDescription(await self.pc.createAnswer())
@@ -363,6 +364,8 @@ class Conexion:
         if self.cerrada:
             return
         await self.agente.activar(self)
+        import rutas
+        rutas.anotar_camino(self.pc)
         self.ultimo_pulso = time.monotonic()
         lista = await self.pantalla.en_hilo(self.pantalla.monitores)
         self.enviar(t="listo", funciones=["portapapeles", "sonido", "archivos"],
@@ -435,7 +438,8 @@ class Conexion:
         self.cerrada = True
         if self.inicio and not self.canal:
             import rutas
-            detalle = rutas.explicar(self.red_dificil, rutas.red_del_visor_dificil(self.solicitud["oferta"]))
+            detalle = rutas.explicar(self.red_dificil, rutas.red_del_visor_dificil(self.solicitud["oferta"]),
+                                     "turn:" in json.dumps(self.solicitud["ice"]))
             estado = "rechazada"
             log.warning("%s (saltos: %d)", detalle, self.saltos)
             self.agente.saltos_fallidos = (self.saltos, time.monotonic())
@@ -574,7 +578,8 @@ class Agente:
             except Exception as error:
                 log.warning("sin contacto con el portal: %s", error)
                 nuevo = "Sin contacto con el portal"
-                espera = min(60, espera * 2)
+                # Un fallo del hosting suele durar poco, y mientras tanto nadie puede conectarse a este equipo.
+                espera = 60 if "respondió 401" in str(error) else min(8, espera * 2)
             if nuevo != estado and not self.activa:
                 self.mostrar(nuevo)
             estado = nuevo
